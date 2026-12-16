@@ -52,5 +52,5 @@
 - 品牌一致：全站名称统一为 **VaultPup**；包名/CLI/模块为 `vaultpup`，环境变量 `VAULTPUP_*`，Cookie `vaultpup_session` / `vaultpup_csrf`，镜像 `ghcr.io/marod1m/vaultpup`。
 - 资源：Doge Logo、透明 favicon、PWA/maskable 图标、静态 hero 与循环动态 GIF 横幅；README 精简结构与预览。
 - 验证：后端 452 项测试、ruff、mypy、前端构建、视觉回归 28 场景 + 8 项键盘/无障碍、E2E smoke 与 `scripts/verify-local.sh` 通过。
-- 远端：新仓库 `MaroD1M/VaultPup`，tag `v0.1.0` 触发 CI / E2E / Docker 构建。
+- 远端：新仓库 `MaroD1M/VaultPup` 已发布，tag `v0.1.0` 触发的 CI / E2E / Docker 构建均通过。
 - 边界：真实 Telegram / Local Bot API、群晖与 Docker 多架构仍需 `docs/verification-runbook.md` 实机验收。
