@@ -1,8 +1,11 @@
 # VaultPup
 
+**简体中文** | [English](README.en.md)
+
 ![VaultPup 横幅](docs/screenshots/hero.png)
 
-> 🐾 **Self-hosted Telegram archive** — 把消息转发给你的 bot，把记录留在自己的磁盘。
+> 🐾 **自托管 Telegram 归档工具 · Self-hosted Telegram archive**
+> 把消息转发给你的 bot，把记录留在自己的磁盘。
 
 VaultPup 是单用户、自托管的 Telegram 归档工具：文字、图片、视频、语音、文档、贴纸与动态表情保存到本地，
 在浏览器里以现代聊天工作台浏览、搜索和整理。**单容器 · SQLite + 本地文件 · 无需外部数据库或 Redis。**
@@ -20,34 +23,70 @@ VaultPup 是单用户、自托管的 Telegram 归档工具：文字、图片、�
 
 > 截图使用合成演示数据，不含真实账号、聊天、凭据或路径。
 
-| 消息流 | 概览 |
-|---|---|
-| ![消息流](docs/screenshots/chat.png) | ![概览](docs/screenshots/overview.png) |
+<p align="center">
+  <img src="docs/screenshots/chat.png" alt="消息流" width="49%">
+  <img src="docs/screenshots/overview.png" alt="概览" width="49%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/local.png" alt="本地会话" width="49%">
+  <img src="docs/screenshots/search.png" alt="搜索" width="49%">
+</p>
 
-| 本地会话 | 搜索 |
-|---|---|
-| ![本地会话](docs/screenshots/local.png) | ![搜索](docs/screenshots/search.png) |
+### 🎬 动态横幅
+
+<p align="center">
+  <img src="docs/screenshots/hero-loop.gif" alt="VaultPup 动态横幅" width="80%">
+</p>
 
 <details>
-<summary>🎬 动态横幅与更多截图（移动端 / 浅色模式 / 设置）</summary>
+<summary>更多截图：桌面详情 / 设置 / 安全 / 移动端 / 浅色模式</summary>
 
-![VaultPup 动态横幅](docs/screenshots/hero.gif)
-
-| 移动端概览 | 移动端对话 | 导航抽屉 |
-|---|---|---|
-| <img src="docs/screenshots/mobile-overview.png" width="220" alt="移动端概览"> | <img src="docs/screenshots/mobile-chat.png" width="220" alt="移动端聊天"> | <img src="docs/screenshots/mobile-nav.png" width="220" alt="移动端导航"> |
-
-| 浅色消息流 | 设置 |
-|---|---|
-| ![浅色消息流](docs/screenshots/chat-light.png) | ![设置](docs/screenshots/settings.png) |
-
-| 消息详情 | 访问控制 |
-|---|---|
-| ![消息详情](docs/screenshots/inspector.png) | ![安全观察](docs/screenshots/security.png) |
+<p align="center">
+  <img src="docs/screenshots/inspector.png" alt="消息详情" width="49%">
+  <img src="docs/screenshots/settings.png" alt="设置" width="49%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/security.png" alt="安全观察" width="49%">
+  <img src="docs/screenshots/account.png" alt="账户资料" width="49%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/chat-detail.png" alt="来源对话" width="49%">
+  <img src="docs/screenshots/context-menu.png" alt="消息菜单" width="49%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/chat-light.png" alt="浅色消息流" width="49%">
+  <img src="docs/screenshots/settings-light.png" alt="浅色设置" width="49%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/mobile-overview.png" alt="移动端概览" width="22%">
+  <img src="docs/screenshots/mobile-chat.png" alt="移动端对话" width="22%">
+  <img src="docs/screenshots/mobile-nav.png" alt="导航抽屉" width="22%">
+</p>
 
 </details>
 
 ## 🚀 一键部署
+
+### 最小 Compose
+
+```yaml
+services:
+  vaultpup:
+    image: ghcr.io/marod1m/vaultpup:latest
+    container_name: vaultpup
+    restart: unless-stopped
+    network_mode: bridge
+    ports: ["8080:8080"]
+    volumes: ["./data:/data"]
+```
+
+保存为 `docker-compose.yml` 后执行：
+
+```bash
+docker compose up -d
+```
+
+### 使用仓库 Compose（群晖推荐）
 
 ```bash
 docker compose -f docker-compose.nas.yml up -d
@@ -67,7 +106,7 @@ VAULTPUP_DATA_DIR_HOST=./data \
 docker compose -f docker-compose.nas.yml up -d
 ```
 
-> 群晖、反向代理、备份恢复与旧版迁移见 [`docs/PUBLISHING.md`](docs/PUBLISHING.md)。
+> 群晖、反向代理、备份恢复与发布说明见 [`docs/PUBLISHING.md`](docs/PUBLISHING.md)。
 
 ## 📚 文档
 

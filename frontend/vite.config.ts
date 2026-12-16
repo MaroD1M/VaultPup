@@ -17,7 +17,7 @@ export default defineConfig({
       manifest: {
         name: "VaultPup",
         short_name: "VaultPup",
-        description: "Self-hosted Telegram archive",
+        description: "VaultPup — 自托管 Telegram 本地归档 / Self-hosted Telegram archive",
         lang: "zh-CN",
         start_url: "/",
         scope: "/",
