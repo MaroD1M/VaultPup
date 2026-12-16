@@ -1,0 +1,30 @@
+# VaultPup 配置示例（纯 Bot 模式，无 MTProto）。
+# 优先级：VAULTPUP_* 环境变量 > 本文件 > 内置默认值。
+# 运行期以「应用设置界面 + 数据库」为准；本文件仅用于首次导入或运维覆盖。
+# 机密（bot token、api_hash、secret_key）建议通过 /setup 或设置界面录入（加密入库），
+# 或使用对应 VAULTPUP_* 环境变量提供，不要明文提交到版本库。
+# 本文件只列出当前真正被支持的键；空字符串表示沿用默认值/环境变量。
+
+app:
+  timezone: Asia/Shanghai
+  data_dir: /data
+  secret_key: ""
+
+database:
+  sqlite_path: /data/db/vaultpup.db
+
+bot:
+  token: ""
+  api_base: http://127.0.0.1:8081
+
+bot_api:
+  api_id: null                # 或使用 VAULTPUP_API_ID
+  api_hash: ""                # 建议使用 VAULTPUP_API_HASH
+
+media:
+  max_file_size_mb: 0         # 0 = 不限
+  thumb_max_px: 512
+  sticker_format: webp        # TGS 贴纸转码目标：webp | gif
+
+logging:
+  level: INFO

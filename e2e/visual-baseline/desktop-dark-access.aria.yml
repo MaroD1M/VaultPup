@@ -1,0 +1,121 @@
+- link "Skip to content":
+  - /url: "#main-content"
+- complementary:
+  - navigation "Primary navigation":
+    - link "VaultPup":
+      - /url: /
+    - button "Expand sidebar"
+    - link "Overview":
+      - /url: /
+    - link "Messages":
+      - /url: /messages
+    - link "Search":
+      - /url: /search
+    - link "Library":
+      - /url: /library
+    - link "Local chats":
+      - /url: /local
+    - link "Trash":
+      - /url: /trash
+    - link "Access":
+      - /url: /access
+    - link "Jobs":
+      - /url: /jobs
+    - link "admin":
+      - /url: /settings?tab=account
+    - button "Toggle theme"
+    - button "Language"
+    - link "Settings":
+      - /url: /settings
+    - button "Sign out"
+- main:
+  - heading "Access control" [level=1]
+  - button "Refresh"
+  - tablist "Access sections":
+    - tab "Policy" [selected]
+    - tab "Pending"
+    - tab "Security"
+    - tab "Audit"
+  - heading "Access mode" [level=3]
+  - button "Personal Only admins can archive, run commands and download media; other sources go to security observation."
+  - button "Allowlist Admins and allowlisted sources archive; unknown sources go to pending approval."
+  - button "Open Every non-denied source archives. Highest risk." [pressed]
+  - status: "Open: every non-denied source archives; allow rules and pending approval are inactive, deny rules still apply."
+  - heading "Admin Telegram" [level=3]
+  - button "Used for bot commands/approval; separate multiple IDs with commas; send /start after binding."
+  - text: Telegram user ID
+  - textbox "Telegram user ID":
+    - /placeholder: 123456789, 987654321
+  - button "Save admin"
+  - heading "Ingest rate limit" [level=3]
+  - button "Counted per sender/chat; over-limit is dropped and audited. Default 30."
+  - text: Per-source limit (per minute)
+  - spinbutton "Per-source limit (per minute)": "30"
+  - button "Save limit"
+  - heading "New-message bot notification" [level=3]
+  - button "Requires a bound admin Telegram ID and the bot to be online."
+  - checkbox "Notify admin when new messages are archived"
+  - text: Notify admin when new messages are archived
+  - button "Save"
+  - heading "Allowlist rules" [level=3]
+  - text: Allow rules are inactive 2 Kind
+  - combobox "Kind":
+    - option "User" [selected]
+    - option "Chat"
+    - option "Channel"
+    - option "Group"
+  - text: ID
+  - textbox "ID":
+    - /placeholder: tg_id
+  - text: Action
+  - combobox "Action":
+    - option "Allow" [selected]
+    - option "Deny"
+  - button "Add"
+  - paragraph: Allow rules are still saved and apply only in allowlist mode.
+  - text: Search rules
+  - textbox "Search rules":
+    - /placeholder: Kind / ID / username / title
+  - text: Action
+  - combobox "Action":
+    - option "All" [selected]
+    - option "Allow"
+    - option "Deny"
+  - text: Scope
+  - combobox "Scope":
+    - option "All" [selected]
+    - option "Ingest"
+    - option "Sync"
+  - button "Delete selected (0)" [disabled]
+  - table "Allowlist rules":
+    - rowgroup:
+      - row "Select all Kind Name ID Action Scope":
+        - columnheader "Select all":
+          - checkbox "Select all"
+        - columnheader "Kind"
+        - columnheader "Name"
+        - columnheader "ID"
+        - columnheader "Action"
+        - columnheader "Scope"
+        - columnheader
+    - rowgroup:
+      - row "Select rule 2 User Visual User @visual_user 123456789 Allow Inactive Ingest Delete":
+        - cell "Select rule 2":
+          - checkbox "Select rule 2"
+        - cell "User"
+        - cell "Visual User @visual_user"
+        - cell "123456789"
+        - cell "Allow Inactive"
+        - cell "Ingest"
+        - cell "Delete":
+          - button "Delete"
+      - row "Select rule 1 Chat Visual Lab @visual_lab -1007777777777 Allow Inactive Ingest Delete":
+        - cell "Select rule 1":
+          - checkbox "Select rule 1"
+        - cell "Chat"
+        - cell "Visual Lab @visual_lab"
+        - cell "-1007777777777"
+        - cell "Allow Inactive"
+        - cell "Ingest"
+        - cell "Delete":
+          - button "Delete"

@@ -1,0 +1,46 @@
+- link "Skip to content":
+  - /url: "#main-content"
+- complementary:
+  - navigation "Primary navigation":
+    - link "VaultPup":
+      - /url: /
+    - button "Expand sidebar"
+    - link "Overview":
+      - /url: /
+    - link "Messages":
+      - /url: /messages
+    - link "Search":
+      - /url: /search
+    - link "Library":
+      - /url: /library
+    - link "Local chats":
+      - /url: /local
+    - link "Trash":
+      - /url: /trash
+    - link "Access":
+      - /url: /access
+    - link "Jobs":
+      - /url: /jobs
+    - link "admin":
+      - /url: /settings?tab=account
+    - button "Toggle theme"
+    - button "Language"
+    - link "Settings":
+      - /url: /settings
+    - button "Sign out"
+- main:
+  - button "Back to messages"
+  - heading "Trash" [level=1]
+  - button "Refresh"
+  - paragraph: The trash is not cleaned automatically. Restore or permanently delete items periodically.
+  - region "Trash actions":
+    - checkbox "Select all"
+    - text: Select all 0 of 1 selected
+    - button "Restore selected" [disabled]
+    - button "Delete selected" [disabled]
+  - article:
+    - checkbox "Select"
+    - paragraph: Trashed visual sample.
+    - text: "Noah · <time> #7"
+    - button "Restore"
+    - button "Purge"

@@ -1,0 +1,96 @@
+- link "Skip to content":
+  - /url: "#main-content"
+- complementary:
+  - navigation "Primary navigation":
+    - link "VaultPup":
+      - /url: /
+    - button "Expand sidebar"
+    - link "Overview":
+      - /url: /
+    - link "Messages":
+      - /url: /messages
+    - link "Search":
+      - /url: /search
+    - link "Library":
+      - /url: /library
+    - link "Local chats":
+      - /url: /local
+    - link "Trash":
+      - /url: /trash
+    - link "Access":
+      - /url: /access
+    - link "Jobs":
+      - /url: /jobs
+    - link "admin":
+      - /url: /settings?tab=account
+    - button "Toggle theme"
+    - button "Language"
+    - link "Settings":
+      - /url: /settings
+    - button "Sign out"
+- main:
+  - heading "Job queue" [level=1]
+  - button "Refresh"
+  - text: Filter status
+  - combobox "Filter status":
+    - option "All statuses" [selected]
+    - option "Pending"
+    - option "Running"
+    - option "Done"
+    - option "Failed"
+    - option "Stopped"
+  - text: Filter type
+  - combobox "Filter type":
+    - option "All types" [selected]
+    - option "sync"
+    - option "Transcode"
+  - text: Sort
+  - combobox "Sort":
+    - option "Newest first" [selected]
+    - option "Failed first"
+  - text: 2 jobs
+  - button "Pending 1"
+  - button "Failed 1"
+  - text: sync 1 Transcode 1 · 42 s
+  - checkbox "Select all failed"
+  - text: Select all failed
+  - button "Retry selected" [disabled]
+  - table "Job queue":
+    - rowgroup:
+      - 'row "Select all failed # Type Status Attempts Duration Updated Error"':
+        - columnheader "Select all failed":
+          - checkbox "Select all failed"
+        - columnheader "#"
+        - columnheader "Type"
+        - columnheader "Status"
+        - columnheader "Attempts"
+        - columnheader "Duration"
+        - columnheader "Updated"
+        - columnheader "Error"
+        - columnheader
+    - rowgroup:
+      - 'row "3 sync Pending · #1 0/5 — <time> — Run now Stop"':
+        - cell
+        - cell "3"
+        - cell "sync"
+        - 'cell "Pending · #1"'
+        - cell "0/5"
+        - cell "—"
+        - cell "<time>"
+        - cell "—"
+        - cell "Run now Stop":
+          - button "Run now"
+          - button "Stop"
+      - 'row "Select job #2 2 Transcode Failed 5/5 42 s <time> Telegram timeout Retry"':
+        - 'cell "Select job #2"':
+          - 'checkbox "Select job #2"'
+        - cell "2"
+        - cell "Transcode"
+        - cell "Failed"
+        - cell "5/5"
+        - cell "42 s"
+        - cell "<time>"
+        - cell "Telegram timeout":
+          - button "Telegram timeout"
+        - cell "Retry":
+          - button "Retry"

@@ -1,0 +1,47 @@
+- link "Skip to content":
+  - /url: "#main-content"
+- complementary:
+  - navigation "Primary navigation":
+    - link "VaultPup":
+      - /url: /
+    - button "Expand sidebar"
+    - link "Overview":
+      - /url: /
+    - link "Messages":
+      - /url: /messages
+    - link "Search":
+      - /url: /search
+    - link "Library":
+      - /url: /library
+    - link "Local chats":
+      - /url: /local
+    - link "Trash":
+      - /url: /trash
+    - link "Access":
+      - /url: /access
+    - link "Jobs":
+      - /url: /jobs
+    - link "admin":
+      - /url: /settings?tab=account
+    - button "Toggle theme"
+    - button "Language"
+    - link "Settings":
+      - /url: /settings
+    - button "Sign out"
+- main:
+  - dialog "Message details":
+    - heading "Message details" [level=2]
+    - button "Remove favorite" [pressed]: ★
+    - button "Back": ←
+    - tablist "Message detail sections":
+      - tab "Overview" [selected]
+      - tab "Organize"
+      - tab "Share"
+      - tab "More"
+    - text: Avery · <time>
+    - link "View original message":
+      - /url: https://t.me/vaultpup_visual/1
+    - button "View larger image"
+    - text: A deterministic visual baseline message. Local replies
+    - button "Reply"
+    - paragraph: No local replies yet. Add text, images, or files below.

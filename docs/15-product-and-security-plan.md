@@ -1,0 +1,56 @@
+# 15 · 安全、账户与发布自检
+
+> 本文记录当前安全模型、账户资料/外观同步规则与最近发布自检。历史产品计划见 `CHANGELOG.md` 与 Git 历史。
+
+## 1. 身份与权限模型
+
+- **Web 登录**：当前为单管理员账号（`users` 表一行）；支持修改登录名、显示名、密码、头像。
+- **Telegram 身份**：仅 Bot API；不支持个人号/MTProto。管理员通过 `admin_tg_id` 绑定 Telegram 用户 ID。
+- **访问模式**：
+  - `personal`：仅管理员来源；其他来源不归档。
+  - `allowlist`：管理员 + 白名单；未知来源进入待审批。
+  - `open`：全部放行（高风险，谨慎使用）；仅表示 Telegram 入库策略，不是 Web 注册开关。
+- 判定顺序：管理员 > 显式 deny > 模式（open/personal）> allow > pending；显式 `deny` 始终优先。
+
+## 2. 待审批与安全观察
+
+- 白名单模式下未知用户/群/频道互动进入「待审批」；点击「允许」会写入对应 `allow` ingest 规则，
+  点击「拒绝」写入 `deny` 规则，并记录审计。
+- 安全观察只保存判断所需的最小元数据（来源、事件类型、媒体数量/大小、正文长度、哈希），
+  不保存正文、媒体文件、缩略图、原始 JSON、命令参数。
+- 安全观察列表默认只显示「观察中」。拉白/拒绝/忽略后记录进入历史状态，不再出现在观察列表；
+  历史筛选（全部/已拉白/已拒绝/已忽略）中只提供删除操作，筛选下拉切换即生效。
+- 安全观察是审计/处置记录，不是临时队列；保留期由 `security_retention_days` 控制（0=手动清理）。
+
+## 3. 账户资料与头像
+
+- 修改登录名/密码必须验证当前密码；密码至少 8 位；修改后递增 `session_version`，
+  其他设备会话失效，当前设备自动换发新 Cookie。
+- 头像限制 5MB，仅接受 JPEG/PNG/WebP；服务端用 PIL 重编码为 512×512 WebP 并生成缩略图，
+  移除 EXIF，不接受 SVG/GIF。
+- 头像存于 `/data/profile/avatars/`；未设置时显示品牌 logo。
+- 资料、密码、头像变更均写审计日志，不记录密码或原始上传内容。
+
+## 4. 外观同步与本地数据
+
+- 自定义壁纸与外观参数（壁纸模式、模糊度、图片不透明度、蒙层强度、填充方式、强调色、密度）
+  存入 `settings` 表并通过 `/api/appearance*` 跨设备同步。
+- 上传壁纸存于 `/data/profile/wallpapers/`，限制 1.5MB，仅接受 JPEG/PNG/WebP/GIF；
+  静态图重编码去除元数据，支持图库选择与删除，清除当前选择时保留已上传图片。备份归档包含整个 `profile/` 目录。
+- 旧版本浏览器 `localStorage` 的 data URL 壁纸在首次登录时自动迁移到服务端。
+- 不加载外部字体/图片 CDN；字体自托管，自定义外部壁纸 URL 仅由用户主动填写。
+
+## 5. 隐私与运维要点
+
+- 仅归档有权保存的内容；不实现阅后即焚/自毁消息抓取；不做 AI 训练或外部识别调用。
+- 数据库、媒体、密钥、账户头像、壁纸、本地会话均在 `/data`；备份恢复包含 `media/`、`local/`、`profile/`、`encryption.key`。
+- 敏感字段加密存储；日志脱敏；站内日志与运行诊断不暴露 token/密码。
+- 部署建议仅暴露 8080，HTTPS 终结在反向代理；升级保留 `/data` 挂载。
+
+## 6. 发布自检（0.1.0，2026-12-16）
+
+- 品牌一致：全站名称统一为 **VaultPup**；包名/CLI/模块为 `vaultpup`，环境变量 `VAULTPUP_*`，Cookie `vaultpup_session` / `vaultpup_csrf`，镜像 `ghcr.io/marod1m/vaultpup`。
+- 资源：Doge Logo、透明 favicon、PWA/maskable 图标、静态 hero 与循环动态 GIF 横幅；README 精简结构与预览。
+- 验证：后端 452 项测试、ruff、mypy、前端构建、视觉回归 28 场景 + 8 项键盘/无障碍、E2E smoke 与 `scripts/verify-local.sh` 通过。
+- 远端：新仓库 `MaroD1M/VaultPup`，tag `v0.1.0` 触发 CI / E2E / Docker 构建。
+- 边界：真实 Telegram / Local Bot API、群晖与 Docker 多架构仍需 `docs/verification-runbook.md` 实机验收。

@@ -1,0 +1,45 @@
+- link "Skip to content":
+  - /url: "#main-content"
+- main:
+  - button "Open navigation"
+  - heading "Messages" [level=1]
+  - button "Search"
+  - button "Bulk"
+  - separator "03/01/2024"
+  - article:
+    - text: Noah Personal Log Another fixed line.
+    - time: 09:01 AM
+    - button "Details / Organize"
+  - article:
+    - text: Mina Personal Log Stable secondary source.
+    - time: 09:00 AM
+    - button "Details / Organize"
+  - article:
+    - text: Avery Visual Lab A compact second line for layout regression.
+    - time: 10:03 AM
+    - button "Details / Organize"
+  - article:
+    - text: Noah Visual Lab Forwarded from Archive Guild
+    - paragraph: "[File]"
+    - text: Release checklist and archive notes.
+    - time: 10:02 AM
+    - button "Details / Organize"
+  - article:
+    - text: Mina Visual Lab Searchable baseline note with a stable message body.
+    - time: 10:01 AM
+    - button "Details / Organize"
+  - article:
+    - text: Avery Visual Lab
+    - button "View larger image"
+    - text: A deterministic visual baseline message.
+    - time: 10:00 AM
+    - button "Details / Organize"
+- navigation "Primary navigation":
+  - link "Overview":
+    - /url: /
+  - link "Messages":
+    - /url: /messages
+  - link "Search":
+    - /url: /search
+  - link "Settings":
+    - /url: /settings

@@ -1,0 +1,41 @@
+- link "Skip to content":
+  - /url: "#main-content"
+- complementary:
+  - navigation "Primary navigation":
+    - link "VaultPup":
+      - /url: /
+    - button "Expand sidebar"
+    - link "Overview":
+      - /url: /
+    - link "Messages":
+      - /url: /messages
+    - link "Search":
+      - /url: /search
+    - link "Library":
+      - /url: /library
+    - link "Local chats":
+      - /url: /local
+    - link "Trash":
+      - /url: /trash
+    - link "Access":
+      - /url: /access
+    - link "Jobs":
+      - /url: /jobs
+    - link "admin":
+      - /url: /settings?tab=account
+    - button "Toggle theme"
+    - button "Language"
+    - link "Settings":
+      - /url: /settings
+    - button "Sign out"
+- main:
+  - heading "Library" [level=1]
+  - button "Bulk"
+  - button "Favorites" [pressed]
+  - button "Tags"
+  - button "Folders"
+  - button "Reminders"
+  - button "Shares"
+  - button "A deterministic visual baseline message. Avery · <time>":
+    - paragraph: A deterministic visual baseline message.
+    - text: Avery · <time>

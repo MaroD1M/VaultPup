@@ -1,0 +1,96 @@
+- link "Skip to content":
+  - /url: "#main-content"
+- complementary:
+  - navigation "Primary navigation":
+    - link "VaultPup":
+      - /url: /
+    - button "Expand sidebar"
+    - link "Overview":
+      - /url: /
+    - link "Messages":
+      - /url: /messages
+    - link "Search":
+      - /url: /search
+    - link "Library":
+      - /url: /library
+    - link "Local chats":
+      - /url: /local
+    - link "Trash":
+      - /url: /trash
+    - link "Access":
+      - /url: /access
+    - link "Jobs":
+      - /url: /jobs
+    - link "admin":
+      - /url: /settings?tab=account
+    - button "Toggle theme"
+    - button "Language"
+    - link "Settings":
+      - /url: /settings
+    - button "Sign out"
+- main:
+  - heading "Settings" [level=1]
+  - tablist "Settings sections":
+    - tab "Account"
+    - tab "General" [selected]
+    - tab "Telegram"
+    - tab "Media"
+    - tab "Storage & backup"
+    - tab "About"
+  - tabpanel "General":
+    - heading "General" [level=3]
+    - text: Language
+    - combobox "Language":
+      - option "中文"
+      - option "English" [selected]
+    - text: Timezone
+    - combobox "Timezone":
+      - option "UTC" [selected]
+      - option "Asia/Shanghai (UTC+8)"
+      - option "Asia/Hong_Kong (UTC+8)"
+      - option "Asia/Taipei (UTC+8)"
+      - option "Asia/Tokyo (UTC+9)"
+      - option "Asia/Singapore (UTC+8)"
+      - option "Europe/London"
+      - option "Europe/Berlin"
+      - option "Europe/Paris"
+      - option "America/New_York"
+      - option "America/Chicago"
+      - option "America/Los_Angeles"
+      - option "Australia/Sydney"
+    - text: Page size
+    - spinbutton "Page size": "50"
+    - text: Public base URL
+    - textbox "Public base URL":
+      - /placeholder: https://vault.example.com
+    - paragraph: Used to build message deep links; links still require login.
+    - button "Save" [disabled]
+    - heading "Appearance" [level=3]
+    - paragraph: Theme, chat wallpaper and message density apply immediately; no save required.
+    - text: Theme
+    - combobox "Theme":
+      - option "Follow system"
+      - option "Dark" [selected]
+      - option "Light"
+    - text: Accent theme
+    - combobox "Accent theme":
+      - option "Classic blue" [selected]
+      - option "Teal"
+      - option "Violet"
+      - option "Rose"
+      - option "Amber"
+      - option "Emerald"
+    - text: Chat wallpaper
+    - combobox "Chat wallpaper":
+      - option "None"
+      - option "Grid" [selected]
+      - option "Dots"
+      - option "Soft"
+      - option "Waves"
+      - option "Aurora"
+      - option "Paper"
+      - option "Custom image"
+    - text: Message density
+    - combobox "Message density":
+      - option "Comfortable" [selected]
+      - option "Compact"

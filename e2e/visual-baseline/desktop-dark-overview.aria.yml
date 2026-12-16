@@ -1,0 +1,128 @@
+- link "Skip to content":
+  - /url: "#main-content"
+- complementary:
+  - navigation "Primary navigation":
+    - link "VaultPup":
+      - /url: /
+    - button "Expand sidebar"
+    - link "Overview":
+      - /url: /
+    - link "Messages":
+      - /url: /messages
+    - link "Search":
+      - /url: /search
+    - link "Library":
+      - /url: /library
+    - link "Local chats":
+      - /url: /local
+    - link "Trash":
+      - /url: /trash
+    - link "Access":
+      - /url: /access
+    - link "Jobs":
+      - /url: /jobs
+    - link "admin":
+      - /url: /settings?tab=account
+    - button "Toggle theme"
+    - button "Language"
+    - link "Settings":
+      - /url: /settings
+    - button "Sign out"
+- main:
+  - heading "Overview" [level=1]
+  - paragraph: Archive status and recent activity
+  - button "Refresh"
+  - link "Today 0 Messages 0 Media":
+    - /url: /messages
+    - heading "Today" [level=2]
+    - paragraph: "0"
+    - paragraph: Messages
+    - paragraph: "0"
+    - paragraph: Media
+  - link "All time 6 Messages 1 Media 2 Sources":
+    - /url: /messages
+    - heading "All time" [level=2]
+    - paragraph: "6"
+    - paragraph: Messages
+    - paragraph: "1"
+    - paragraph: Media
+    - paragraph: "2"
+    - paragraph: Sources
+  - article:
+    - heading "Recent messages" [level=2]
+    - link "View all":
+      - /url: /messages
+    - link "Avery <time> A compact second line for layout regression.":
+      - /url: /m/4
+      - text: Avery
+      - time: <time>
+      - text: A compact second line for layout regression.
+    - link "Noah <time> Release checklist and archive notes.":
+      - /url: /m/3
+      - text: Noah
+      - time: <time>
+      - text: Release checklist and archive notes.
+    - link "Mina <time> Searchable baseline note with a stable message body.":
+      - /url: /m/2
+      - text: Mina
+      - time: <time>
+      - text: Searchable baseline note with a stable message body.
+    - link "Avery <time> A deterministic visual baseline message.":
+      - /url: /m/1
+      - text: Avery
+      - time: <time>
+      - text: A deterministic visual baseline message.
+    - link "Noah <time> Another fixed line.":
+      - /url: /m/6
+      - text: Noah
+      - time: <time>
+      - text: Another fixed line.
+  - article:
+    - heading "Top sources" [level=2]
+    - link "Visual Lab 03/01/2024 4 messages 1 media <size>":
+      - /url: /chat/-1007777777777
+    - link "Personal Log 03/01/2024 2 messages 0 media <size>":
+      - /url: /chat/-1008888888888
+  - link "Storage Database <size> Media <size> Media files 2 Backup usage <size> · 0 Disk <size> free of <size> <percent>":
+    - /url: /settings
+    - heading "Storage" [level=2]
+    - term: Database
+    - definition: <size>
+    - term: Media
+    - definition: <size>
+    - term: Media files
+    - definition: "2"
+    - term: Backup usage
+    - definition: <size> · 0
+    - text: Disk <size> free of <size>
+    - progressbar "Disk"
+  - link "Bot status Not configured Stopped":
+    - /url: /settings
+    - heading "Bot status" [level=2]
+    - text: Not configured Stopped
+  - link "Access 0 Pending approvals Open":
+    - /url: /access
+    - heading "Access" [level=2]
+    - paragraph: "0"
+    - paragraph: Pending approvals
+    - text: Open
+  - link "Jobs Total jobs 1 Pending 0 Running 0 Done 1 Failed":
+    - /url: /jobs
+    - heading "Jobs" [level=2]
+    - text: Total jobs
+    - paragraph: "1"
+    - paragraph: Pending
+    - paragraph: "0"
+    - paragraph: Running
+    - paragraph: "0"
+    - paragraph: Done
+    - paragraph: "1"
+    - paragraph: Failed
+  - link "Latest backup No successful backup yet Backups 0 Size <size>":
+    - /url: /settings
+    - heading "Latest backup" [level=2]
+    - paragraph: No successful backup yet
+    - paragraph: Backups
+    - paragraph: "0"
+    - paragraph: Size
+    - paragraph: <size>

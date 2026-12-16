@@ -1,0 +1,102 @@
+- link "Skip to content":
+  - /url: "#main-content"
+- complementary:
+  - navigation "Primary navigation":
+    - link "VaultPup":
+      - /url: /
+    - button "Expand sidebar"
+    - link "Overview":
+      - /url: /
+    - link "Messages":
+      - /url: /messages
+    - link "Search":
+      - /url: /search
+    - link "Library":
+      - /url: /library
+    - link "Local chats":
+      - /url: /local
+    - link "Trash":
+      - /url: /trash
+    - link "Access":
+      - /url: /access
+    - link "Jobs":
+      - /url: /jobs
+    - link "admin":
+      - /url: /settings?tab=account
+    - button "Toggle theme"
+    - button "Language"
+    - link "Settings":
+      - /url: /settings
+    - button "Sign out"
+- main:
+  - heading "Access control" [level=1]
+  - button "Refresh"
+  - tablist "Access sections":
+    - tab "Policy"
+    - tab "Pending"
+    - tab "Security" [selected]
+    - tab "Audit"
+  - paragraph: Sources
+  - paragraph: "2"
+  - paragraph: Observed
+  - paragraph: "2"
+  - paragraph: Events
+  - paragraph: "2"
+  - paragraph: With risk flags
+  - paragraph: "2"
+  - group: Retention · 0d
+  - heading "Strict ingest" [level=3]
+  - 'button "Non-admin/non-allowlisted sources only record minimal behavior metadata: source, event type, media count and size. Message bodies, media and raw JSON are never stored."'
+  - paragraph: By default only admins and allowlisted sources are archived, may run commands and download media; other sources go to security observation.
+  - text: Search
+  - textbox "Search":
+    - /placeholder: Search name / username / command…
+  - text: Status
+  - combobox "Status":
+    - option "All"
+    - option "Observed" [selected]
+    - option "Ignored"
+    - option "Allowlisted"
+    - option "Denied"
+  - text: Type
+  - combobox "Type":
+    - option "All" [selected]
+    - option "Message"
+    - option "Command"
+    - option "Forward"
+    - option "Media"
+    - option "Start"
+  - text: Last seen
+  - combobox "Last seen":
+    - option "All time" [selected]
+    - option "Last 7 days"
+    - option "Last 30 days"
+    - option "Last 90 days"
+  - button "Search"
+  - button "Refresh"
+  - button "Export CSV"
+  - button "Clear observations"
+  - checkbox "Select current page"
+  - text: Security observation 2
+  - list:
+    - listitem:
+      - checkbox "Select this event"
+      - text: "Leak Feed Channel Observed Has media Large file leak_feed ID -1009999999999 Count 1 First seen <time> Last seen <time> Type: Media Media 4 Size <size>"
+      - button "Allowlist"
+      - button "Deny"
+      - button "Ignore"
+      - button "Delete"
+    - listitem:
+      - checkbox "Select this event"
+      - text: "Unknown Pup User Observed Command attempt unknown_pup ID 998877 Count 1 First seen <time> Last seen <time> Type: Command Command: /find Text length 24"
+      - button "Allowlist"
+      - button "Deny"
+      - button "Ignore"
+      - button "Delete"
+  - text: 1 / 1
+  - combobox:
+    - option "20" [selected]
+    - option "50"
+    - option "100"
+  - button "Previous page" [disabled]
+  - button "Next page" [disabled]

@@ -1,0 +1,26 @@
+# Synology / 预构建镜像部署（不在 NAS 上构建）
+# 用法：
+#   VAULTPUP_IMAGE=ghcr.io/<owner>/<repo>:latest docker compose -f docker-compose.nas.yml up -d
+# 或把 image 改成导出的本地标签：vaultpup:local
+services:
+  vaultpup:
+    image: ${VAULTPUP_IMAGE:-ghcr.io/marod1m/vaultpup:latest}
+    container_name: vaultpup
+    restart: unless-stopped
+    network_mode: bridge
+    stop_grace_period: 30s
+    ports:
+      - "8080:8080"
+    volumes:
+      - ${VAULTPUP_DATA_DIR_HOST:-./data}:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

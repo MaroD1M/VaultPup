@@ -1,0 +1,66 @@
+- link "Skip to content":
+  - /url: "#main-content"
+- complementary:
+  - navigation "Primary navigation":
+    - link "VaultPup":
+      - /url: /
+    - button "Expand sidebar"
+    - link "Overview":
+      - /url: /
+    - link "Messages":
+      - /url: /messages
+    - link "Search":
+      - /url: /search
+    - link "Library":
+      - /url: /library
+    - link "Local chats":
+      - /url: /local
+    - link "Trash":
+      - /url: /trash
+    - link "Access":
+      - /url: /access
+    - link "Jobs":
+      - /url: /jobs
+    - link "admin":
+      - /url: /settings?tab=account
+    - button "Toggle theme"
+    - button "Language"
+    - link "Settings":
+      - /url: /settings
+    - button "Sign out"
+- main:
+  - heading "Full-text search" [level=1]
+  - button "Bulk"
+  - searchbox "Search messages…": baseline
+  - combobox "Content type":
+    - option "All types" [selected]
+    - option "Text"
+    - option "Photo"
+    - option "Video"
+    - option "Animation"
+    - option "Document"
+    - option "Audio"
+    - option "Voice"
+    - option "Sticker"
+    - option "Video note"
+  - combobox "Source chat":
+    - option "All source chats" [selected]
+    - option "Visual Lab (4)"
+    - option "Personal Log (2)"
+  - button "Save search"
+  - button "Advanced filters"
+  - group: Search syntax and operators (click to expand)
+  - button "Open details":
+    - paragraph:
+      - text: Searchable
+      - mark: baseline
+      - text: note with a stable message body.
+    - text: Mina
+    - time: <time>
+  - button "Open details":
+    - paragraph:
+      - text: A deterministic visual
+      - mark: baseline
+      - text: message.
+    - text: Avery
+    - time: <time>
