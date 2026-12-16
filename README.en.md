@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | **English**
 
-![VaultPup banner](docs/screenshots/hero.png)
+![VaultPup animated banner](docs/screenshots/hero-loop.gif)
 
 > 🐾 **Self-hosted Telegram archive · 自托管 Telegram 归档工具**
 > Forward messages to your bot and keep them on your own disk.
@@ -31,12 +31,6 @@ chat-style workspace. **One container · SQLite + local files · no external dat
 <p align="center">
   <img src="docs/screenshots/local.png" alt="Local chat" width="49%">
   <img src="docs/screenshots/search.png" alt="Search" width="49%">
-</p>
-
-### 🎬 Animated banner
-
-<p align="center">
-  <img src="docs/screenshots/hero-loop.gif" alt="VaultPup animated banner" width="80%">
 </p>
 
 <details>
@@ -107,11 +101,11 @@ VAULTPUP_DATA_DIR_HOST=./data \
 docker compose -f docker-compose.nas.yml up -d
 ```
 
-> Synology, reverse proxy, backup/restore and release notes: [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
+> Synology, reverse proxy, backup/restore and upgrades: [`manual/quickstart.md`](manual/quickstart.md) / [`manual/operations.md`](manual/operations.md).
 
 ## 📚 Docs
 
-[Design docs](docs/README.md) · [User guide](manual/user-guide.md) · [Operations](manual/operations.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+[User guide](manual/user-guide.md) · [Quick start](manual/quickstart.md) · [Operations](manual/operations.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 ## 📄 License
 

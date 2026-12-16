@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.en.md)
 
-![VaultPup 横幅](docs/screenshots/hero.png)
+![VaultPup 动态横幅](docs/screenshots/hero-loop.gif)
 
 > 🐾 **自托管 Telegram 归档工具 · Self-hosted Telegram archive**
 > 把消息转发给你的 bot，把记录留在自己的磁盘。
@@ -30,12 +30,6 @@ VaultPup 是单用户、自托管的 Telegram 归档工具：文字、图片、�
 <p align="center">
   <img src="docs/screenshots/local.png" alt="本地会话" width="49%">
   <img src="docs/screenshots/search.png" alt="搜索" width="49%">
-</p>
-
-### 🎬 动态横幅
-
-<p align="center">
-  <img src="docs/screenshots/hero-loop.gif" alt="VaultPup 动态横幅" width="80%">
 </p>
 
 <details>
@@ -106,11 +100,11 @@ VAULTPUP_DATA_DIR_HOST=./data \
 docker compose -f docker-compose.nas.yml up -d
 ```
 
-> 群晖、反向代理、备份恢复与发布说明见 [`docs/PUBLISHING.md`](docs/PUBLISHING.md)。
+> 群晖、反向代理、备份恢复与升级见 [`manual/quickstart.md`](manual/quickstart.md) / [`manual/operations.md`](manual/operations.md)。
 
 ## 📚 文档
 
-[完整文档](docs/README.md) · [使用指南](manual/user-guide.md) · [运维手册](manual/operations.md) · [更新记录](CHANGELOG.md) · [安全政策](SECURITY.md)
+[使用指南](manual/user-guide.md) · [部署快速开始](manual/quickstart.md) · [运维手册](manual/operations.md) · [更新记录](CHANGELOG.md) · [安全政策](SECURITY.md)
 
 ## 📄 许可证
 
