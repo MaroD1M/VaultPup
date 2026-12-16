@@ -70,8 +70,22 @@ services:
     container_name: vaultpup
     restart: unless-stopped
     network_mode: bridge
-    ports: ["8080:8080"]
-    volumes: ["./data:/data"]
+    stop_grace_period: 30s
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 ```
 
 保存为 `docker-compose.yml` 后执行：
