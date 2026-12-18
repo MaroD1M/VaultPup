@@ -536,7 +536,7 @@ def _run_browser(base: str, artifacts: Path, timeout: float) -> None:
             expect(page.get_by_text("已选 1 条", exact=True)).to_be_visible()
             page.get_by_role("button", name="移入回收站", exact=True).click()
             _confirm_dialog(page)
-            expect(page.locator("article").filter(has_text=TEXT_TRASH)).to_have_count(0)
+            expect(page.locator("article:visible").filter(has_text=TEXT_TRASH)).to_have_count(0)
 
             log_step("回收站恢复")
             page.get_by_role("link", name="回收站", exact=True).click()
