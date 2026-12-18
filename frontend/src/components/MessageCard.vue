@@ -8,6 +8,7 @@ import { formatMessageTime } from "./chat/chatGroups";
 import { mediaDownloadName } from "../lib/download-name";
 import MessageContextMenu from "./chat/MessageContextMenu.vue";
 import RichText from "./RichText.vue";
+import ClampedText from "./ui/ClampedText.vue";
 import SpoilerMedia from "./SpoilerMedia.vue";
 import AppIcon from "./ui/AppIcon.vue";
 import Avatar from "./Avatar.vue";
@@ -48,6 +49,7 @@ const emit = defineEmits<{
   (e: "local-reply", id: number): void;
   (e: "deleted", id: number): void;
   (e: "restored", id: number): void;
+  (e: "resized"): void;
   (e: "updated", id: number): void;
 }>();
 
@@ -506,6 +508,7 @@ const bubbleClasses = computed(() => [
       : "px-3 py-1.5",
   props.selected ? "bubble--selected" : "",
   hasMedia.value ? "bubble--has-media" : "",
+  hasBody.value ? "bubble--text" : "",
 ]);
 
 function openReply() {
@@ -582,7 +585,7 @@ onBeforeUnmount(() => {
       />
     </div>
 
-    <div class="flex min-w-0 flex-1 flex-col items-start">
+    <div class="message-content flex min-w-0 flex-1 flex-col items-start">
       <div
         v-if="groupStart"
         class="mb-0.5 flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 px-0.5 text-meta"
@@ -756,23 +759,36 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <template v-else>
-            <RichText
+            <ClampedText
               v-if="message.text"
               :text="message.text"
-              :entities="message.entities"
-              class="max-w-full whitespace-pre-wrap break-words text-body"
+              :lines="6"
               @dblclick.stop="startInlineEdit"
-            />
+              @expanded="$emit('resized')"
+            >
+              <RichText
+                :text="message.text"
+                :entities="message.entities"
+                class="max-w-full whitespace-pre-wrap break-words text-body"
+              />
+            </ClampedText>
             <p v-else-if="!hasMedia" class="text-body text-muted">
               [{{ contentTypeLabel(message.content_type) }}]
             </p>
-            <RichText
+            <ClampedText
               v-if="message.caption"
               :text="message.caption"
-              :entities="message.caption_entities"
-              class="mt-1 max-w-full whitespace-pre-wrap break-words text-body text-fg2"
+              :lines="6"
+              class="mt-1 text-fg2"
               @dblclick.stop="startInlineEdit"
-            />
+              @expanded="$emit('resized')"
+            >
+              <RichText
+                :text="message.caption"
+                :entities="message.caption_entities"
+                class="max-w-full whitespace-pre-wrap break-words text-body text-fg2"
+              />
+            </ClampedText>
           </template>
 
           <template v-if="isMediaOnly">
@@ -853,6 +869,31 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+
+.message-content {
+  container-type: inline-size;
+}
+@container (min-width: 47rem) {
+  .message-actions {
+    left: calc(100% + 0.5rem);
+    right: auto;
+    top: 0.25rem;
+  }
+}
+@container (max-width: 46.99rem) {
+  .bubble--feed.bubble--text .message-actions {
+    position: static;
+    float: right;
+    top: auto;
+    right: auto;
+    margin: -0.15rem 0 0.25rem 0.5rem;
+  }
+}
+@media (hover: none), (pointer: coarse) {
+  .message-actions {
+    display: none;
+  }
+}
 .bubble {
   box-shadow:
     0 1px 1px rgb(var(--color-shadow) / 0.06),

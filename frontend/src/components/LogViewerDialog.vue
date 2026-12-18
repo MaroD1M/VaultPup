@@ -165,7 +165,7 @@ onBeforeUnmount(() => {
     <DialogPortal>
       <DialogOverlay class="fixed inset-0 z-[80] bg-black/60" />
       <DialogContent
-        class="fixed inset-0 z-[81] flex h-[100dvh] w-full flex-col bg-panel p-4 outline-none sm:left-1/2 sm:top-1/2 sm:h-[80vh] sm:w-[calc(100%-2rem)] sm:max-w-4xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border sm:border-line/60 sm:shadow-depth-overlay"
+        class="log-dialog fixed inset-0 z-[81] flex h-[100dvh] w-full flex-col bg-panel p-4 outline-none sm:left-1/2 sm:top-1/2 sm:h-[80vh] sm:w-[calc(100%-2rem)] sm:max-w-4xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border sm:border-line/60 sm:shadow-depth-overlay"
       >
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
@@ -250,6 +250,15 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+@media (max-width: 639.98px) {
+  .log-dialog {
+    padding-top: max(1rem, var(--safe-top));
+    padding-right: max(1rem, var(--safe-right));
+    padding-bottom: max(1rem, var(--safe-bottom));
+    padding-left: max(1rem, var(--safe-left));
+  }
+}
+
 @media (max-width: 767.98px) {
   .log-action,
   .log-field,

@@ -72,7 +72,7 @@ function install() {
   position: fixed;
   left: 0.75rem;
   right: 0.75rem;
-  bottom: calc(56px + env(safe-area-inset-bottom) + 12px);
+  bottom: calc(56px + var(--safe-bottom) + var(--keyboard-inset, 0px) + 12px);
   z-index: 30;
 }
 
@@ -89,7 +89,7 @@ function install() {
   .pwa-prompt {
     left: auto;
     right: 1.5rem;
-    bottom: 1.5rem;
+    bottom: calc(1.5rem + var(--safe-bottom));
     width: 22rem;
   }
 }

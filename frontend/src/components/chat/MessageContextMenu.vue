@@ -260,9 +260,10 @@ onBeforeUnmount(() => {
     min-width: 0;
     max-width: none;
     max-height: min(72vh, 34rem);
+    max-height: min(72dvh, 34rem);
     overflow-y: auto;
     border-radius: 1rem 1rem 0 0;
-    padding-bottom: calc(0.25rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(0.25rem + var(--safe-bottom));
   }
 }
 

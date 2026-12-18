@@ -9,7 +9,7 @@ FRONTEND := frontend
 
 .PHONY: help install install-backend install-frontend \
 	build frontend-build compile test check verify lint fmt type \
-	visual visual-update \
+	visual visual-update hero docs-screenshots \
 	docker-build image up down logs ps shell db-upgrade db-check backup \
 	clean clean-local
 
@@ -23,6 +23,8 @@ help:
 	@echo "  make lint fmt type  # ruff / mypy（需已安装 dev 依赖）"
 	@echo "  make visual         # 像素 + ARIA/键盘回归（需 Playwright）"
 	@echo "  make visual-update  # 有意更新视觉基线"
+	@echo "  make docs-screenshots # 重新生成 README/docs/screenshots 预览图"
+	@echo "  make hero           # 重新生成 README 静态/动态横幅"
 	@echo "  make docker-build   # 构建 Docker 镜像 (docker compose build)"
 	@echo "  make up down logs ps shell"
 	@echo "  make db-upgrade     # 迁移数据库"
@@ -75,6 +77,12 @@ visual:
 
 visual-update:
 	VAULTPUP_PYTHON=$(PYTHON) bash scripts/visual-regression.sh --update
+
+docs-screenshots:
+	$(PYTHON) scripts/render-docs-screenshots.py
+
+hero:
+	$(PYTHON) scripts/render-hero.py
 
 docker-build:
 	$(COMPOSE) build

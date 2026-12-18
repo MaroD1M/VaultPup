@@ -109,7 +109,7 @@ docker compose -f docker-compose.nas.yml up -d
 指定版本与数据目录：
 
 ```bash
-VAULTPUP_IMAGE=ghcr.io/marod1m/vaultpup:0.1.0 \
+VAULTPUP_IMAGE=ghcr.io/marod1m/vaultpup:0.1.1 \
 VAULTPUP_DATA_DIR_HOST=./data \
 docker compose -f docker-compose.nas.yml up -d
 ```
@@ -122,4 +122,4 @@ docker compose -f docker-compose.nas.yml up -d
 
 ## 📄 许可证
 
-[MIT](LICENSE) © VaultPup contributors · 请只归档你有权保存的内容。
+[MIT](LICENSE) © VaultPup contributors · 第三方组件与字体许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · 请只归档你有权保存的内容。

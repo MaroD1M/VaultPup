@@ -27,8 +27,8 @@ curl -fsS http://127.0.0.1:8080/healthz
 - bot-api 退出时应用日志会出现 `bot_api_exited`，包含返回码与脱敏后的错误摘要。
 - bot-api 意外退出会按 5–60s 退避自动重启；凭据/格式/代理配置错误不重启。
 - 数据库自检：`docker compose exec vaultpup vaultpup db check`（integrity_check + foreign_key_check）。
-- 备份校验：设置页「存储备份」可逐项校验（加密备份需密码），或 `docker compose exec -e VAULTPUP_BACKUP_PASSPHRASE=... vaultpup backup verify /data/backups/<name>.tar.gz[.enc]`。
-- 恢复：设置页「存储备份」→恢复，先展示预检（加密标记、完整性、冲突、磁盘、热恢复阻塞）并轮询进度；恢复期间进入全局维护模式，业务请求返回 503，`/healthz` 保持 200；成功后按提示重启容器。命令行恢复必须先停止容器。
+- 备份校验：设置页「备份」可逐项校验（加密备份需密码），或 `docker compose exec -e VAULTPUP_BACKUP_PASSPHRASE=... vaultpup backup verify /data/backups/<name>.tar.gz[.enc]`。
+- 恢复：设置页「备份」→恢复，先展示预检（加密标记、完整性、冲突、磁盘、热恢复阻塞）并轮询进度；恢复期间进入全局维护模式，业务请求返回 503，`/healthz` 保持 200；成功后按提示重启容器。命令行恢复必须先停止容器。
 - `/healthz` 额外返回 `worker_last_seen` 与 `disk{total,free}`。
 
 #### 1.1.1 群晖 Container Manager 日志为空
@@ -94,11 +94,11 @@ docker compose exec vaultpup vaultpup backup restore /data/backups/<file>.tar.gz
 
 ### 3.1 可选加密备份（流式 AES-GCM）
 
-- 设置页「存储备份」的密码框留空即创建普通 `.tar.gz`；填写密码则生成 `.tar.gz.enc`。
+- 设置页「备份」的密码框留空即创建普通 `.tar.gz`；填写密码则生成 `.tar.gz.enc`。
 - 加密使用 PBKDF2-SHA256 派生密钥，AES-GCM 按块加密（不会把整个归档读入内存）；
   文件头部含 magic/version/KDF 参数/salt/nonce，并带密码校验值，错误密码与损坏归档会分别报错。
 - 密码只随创建/校验/恢复请求提交，不写日志、审计、URL 或 manifest；创建后前端立即清空输入框。
-- 自动备份默认不加密；设置页「存储备份 → 自动备份密码」可保存 `backup_passphrase`（机密加密入库），保存后定时/手动/Bot 备份默认自动加密为 `.tar.gz.enc`。
+- 自动备份默认不加密；设置页「备份 → 自动备份密码」可保存 `backup_passphrase`（机密加密入库），保存后定时/手动/Bot 备份默认自动加密为 `.tar.gz.enc`。
 
 命令行加密备份（先用 `read -s` 读入密码，避免明文进入 shell 历史）：
 
@@ -127,7 +127,7 @@ unset VAULTPUP_BACKUP_PASSPHRASE
 ### 3.3 失败告警与恢复演练
 
 - 定时备份失败会记录 `last_backup_error`，保留上次成功时间 `last_backup_at`；
-  设置页「存储备份」会显示最近失败原因与上次成功时间，成功后自动清除错误。
+  设置页「备份」会显示最近失败原因与上次成功时间，成功后自动清除错误。
 - 建议：每日备份、加密后异地保存、定期恢复演练（`encryption.key` 必须同备份妥善保存）。
 
 恢复演练步骤（不影响生产数据）：
@@ -175,7 +175,7 @@ docker compose exec vaultpup vaultpup db export --stickers /data/backups/sticker
 - 仅打包 `status=ready` 且文件存在的媒体；文件名由媒体 id/扩展名生成，不使用用户文件名。
 - `--stickers` 仅导出 ready 贴纸；`--gif` 尝试 webm/webp/tgs→GIF，工具缺失时回退原文件并在 manifest 计数。
 - `vaultpup db import --json FILE` / `--package FILE`：导入消息与媒体；去重、逐条容错。
-- 定时备份：设置页「存储备份」可配置间隔与保留数；runtime 每 60s 检查执行。
+- 定时备份：设置页「备份」可配置间隔与保留数；runtime 每 60s 检查执行。
 
 ## 5. 升级
 

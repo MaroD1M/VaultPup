@@ -31,27 +31,17 @@
 - main:
   - heading "Job queue" [level=1]
   - button "Refresh"
-  - text: Filter status
-  - combobox "Filter status":
-    - option "All statuses" [selected]
-    - option "Pending"
-    - option "Running"
-    - option "Done"
-    - option "Failed"
-    - option "Stopped"
-  - text: Filter type
-  - combobox "Filter type":
-    - option "All types" [selected]
-    - option "sync"
-    - option "Transcode"
-  - text: Sort
+  - heading "Queue overview" [level=2]
+  - text: 2 jobs Sort
   - combobox "Sort":
     - option "Newest first" [selected]
     - option "Failed first"
-  - text: 2 jobs
+  - paragraph: Filter by status
   - button "Pending 1"
   - button "Failed 1"
-  - text: sync 1 Transcode 1 · 42 s
+  - paragraph: Filter by type
+  - button "sync 1"
+  - button "Transcode 1 · Avg 42 s"
   - checkbox "Select all failed"
   - text: Select all failed
   - button "Retry selected" [disabled]

@@ -128,6 +128,9 @@ export interface SourceChat {
   type: string;
   title: string;
   username: string | null;
+  pinned?: boolean;
+  pinned_at?: string | null;
+  sort_order?: number | null;
 }
 
 export interface SearchOptions {
@@ -344,7 +347,12 @@ export interface LocalThread {
   updated_at: string | null;
   message_count: number;
   last_message_at: string | null;
+  pinned?: boolean;
+  pinned_at?: string | null;
+  sort_order?: number | null;
 }
+
+export type ConversationKind = "local" | "source";
 
 export interface LocalAttachment {
   id: number;
@@ -986,6 +994,26 @@ export const api = {
   deleteLocalReply: (replyId: number): Promise<{ ok: boolean }> =>
     request(`/local-replies/${replyId}`, { method: "DELETE" }),
   listLocalThreads: (): Promise<ListResult<LocalThread>> => request("/local-threads"),
+  setConversationPinned: (
+    kind: ConversationKind,
+    refId: number | string,
+    pinned: boolean,
+  ): Promise<{ ok: boolean }> =>
+    request(`/conversation-prefs/${kind}/${encodeURIComponent(String(refId))}`, {
+      method: "PATCH",
+      body: JSON.stringify({ pinned }),
+    }),
+  setConversationOrder: (
+    kind: ConversationKind,
+    ids: Array<number | string>,
+    pinned: boolean,
+  ): Promise<{ ok: boolean }> =>
+    request(`/conversation-prefs/${kind}/order`, {
+      method: "PUT",
+      body: JSON.stringify({ ids, pinned }),
+    }),
+  resetConversationOrder: (kind: ConversationKind): Promise<{ ok: boolean }> =>
+    request(`/conversation-prefs/${kind}/order`, { method: "DELETE" }),
   createLocalThread: (title: string): Promise<LocalThread> =>
     request("/local-threads", { method: "POST", body: JSON.stringify({ title }) }),
   updateLocalThread: (id: number, title: string): Promise<LocalThread> =>

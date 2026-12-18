@@ -20,10 +20,24 @@ router = APIRouter()
 class Hub:
     def __init__(self) -> None:
         self._clients: set[WebSocket] = set()
+        self._loop: asyncio.AbstractEventLoop | None = None
 
     async def connect(self, ws: WebSocket) -> None:
         await ws.accept()
         self._clients.add(ws)
+        try:
+            self._loop = asyncio.get_running_loop()
+        except RuntimeError:
+            pass
+
+    def notify(self, payload: dict[str, Any]) -> None:
+        """从同步路由/线程安全地安排广播；无客户端事件循环时静默忽略。"""
+        loop = self._loop
+        if loop is not None and loop.is_running():
+            try:
+                asyncio.run_coroutine_threadsafe(self.broadcast(payload), loop)
+            except RuntimeError:
+                pass
 
     def disconnect(self, ws: WebSocket) -> None:
         self._clients.discard(ws)
@@ -49,6 +63,10 @@ _hub = Hub()
 
 def get_hub() -> Hub:
     return _hub
+
+
+def notify_all(payload: dict[str, Any]) -> None:
+    _hub.notify(payload)
 
 
 @router.websocket("/ws")

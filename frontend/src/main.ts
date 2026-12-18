@@ -9,10 +9,12 @@ import "./lib/i18n";
 import { initTheme } from "./lib/theme";
 import { installFocusGuard } from "./lib/focus";
 import { installEdgeHistoryGuard } from "./lib/history-guard";
+import { installViewportMetrics } from "./lib/viewport";
 import "./style.css";
 
 installEdgeHistoryGuard();
 installFocusGuard();
+installViewportMetrics();
 initTheme();
 
 const queryClient = new QueryClient({

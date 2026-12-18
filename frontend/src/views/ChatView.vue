@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useRoute, useRouter } from "vue-router";
 import { api, type PublicMessage, type SourceChat } from "../lib/api";
 import { useAppearance } from "../lib/appearance";
-import { loadSourceChats } from "../lib/chats";
+import { invalidateSourceChats, loadSourceChats, useSourceChats } from "../lib/chats";
 import { useI18n } from "../lib/i18n";
 import MessageCard from "../components/MessageCard.vue";
 import MessageDetail from "../components/MessageDetail.vue";
@@ -56,7 +56,9 @@ const isChat = computed(() => route.name === "chat" || chatId.value != null);
 const chatTitle = ref<string | null>(null);
 const chatTitles = ref<Map<number, string>>(new Map());
 const chatSources = ref<Map<number, SourceChat>>(new Map());
+const { chats: sourceChatList } = useSourceChats();
 const replyNotice = ref("");
+const locallyRemovedIds = ref<Set<number>>(new Set());
 let replyNoticeTimer: number | undefined;
 const title = computed(() => {
   const base =
@@ -82,24 +84,40 @@ function syncChatTitle() {
     chatId.value != null ? chatTitles.value.get(chatId.value) ?? null : null;
 }
 
+let chatTitleSignature = "";
+
+function syncChatSources(items: SourceChat[]) {
+  const nextTitles = new Map<number, string>();
+  const nextSources = new Map<number, SourceChat>();
+  for (const chat of items) {
+    nextTitles.set(chat.tg_chat_id, chat.title);
+    nextSources.set(chat.tg_chat_id, chat);
+  }
+  const signature = [...nextTitles.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([id, title]) => `${id}:${title}`)
+    .join("|");
+  const titlesChanged = signature !== chatTitleSignature;
+  chatTitleSignature = signature;
+  chatTitles.value = nextTitles;
+  chatSources.value = nextSources;
+  syncChatTitle();
+  if (titlesChanged && messages.value.length) {
+    messages.value = messages.value.map((item) => ({ ...item }));
+  }
+}
+
 async function loadChatTitles() {
   try {
-    const items = await loadSourceChats();
-    const nextTitles = new Map<number, string>();
-    const nextSources = new Map<number, SourceChat>();
-    for (const chat of items) {
-      nextTitles.set(chat.tg_chat_id, chat.title);
-      nextSources.set(chat.tg_chat_id, chat);
-    }
-    chatTitles.value = nextTitles;
-    chatSources.value = nextSources;
+    syncChatSources(await loadSourceChats());
   } catch {
     chatTitles.value = new Map();
     chatSources.value = new Map();
-  } finally {
     syncChatTitle();
   }
 }
+
+watch(sourceChatList, (items) => syncChatSources(items));
 
 function sourceTitleFor(message: Msg): string {
   return (
@@ -273,18 +291,34 @@ function sameGroup(left: Msg, right: Msg): boolean {
   );
 }
 
+function previousVisibleMessage(index: number): Msg | undefined {
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const candidate = visibleMessages.value[i];
+    if (!locallyRemovedIds.value.has(candidate.id)) return candidate;
+  }
+  return undefined;
+}
+
+function nextVisibleMessage(index: number): Msg | undefined {
+  for (let i = index + 1; i < visibleMessages.value.length; i += 1) {
+    const candidate = visibleMessages.value[i];
+    if (!locallyRemovedIds.value.has(candidate.id)) return candidate;
+  }
+  return undefined;
+}
+
 function isGroupStart(message: Msg, index: number): boolean {
-  const previous = visibleMessages.value[index - 1];
+  const previous = previousVisibleMessage(index);
   return !previous || !sameGroup(previous, message);
 }
 
 function isGroupEnd(message: Msg, index: number): boolean {
-  const next = visibleMessages.value[index + 1];
+  const next = nextVisibleMessage(index);
   return !next || !sameGroup(message, next);
 }
 
 function isDayStart(message: Msg, index: number): boolean {
-  const previous = visibleMessages.value[index - 1];
+  const previous = previousVisibleMessage(index);
   return !previous || !isSameMessageDay(previous.date, message.date);
 }
 
@@ -350,7 +384,7 @@ function openGalleryMessage(id: number) {
   galleryOpen.value = false;
   openDetail(id);
 }
-let atTop = true;
+let atBottom = true;
 let pageSeq = 0;
 
 async function fetchPage(cursor?: number | null) {
@@ -381,15 +415,34 @@ function clearTopic() {
   void router.push({ name: "chat", params: { id: chatId.value }, query: {} });
 }
 
+let scrollToLatestToken = 0;
+
+function scrollToLatest() {
+  atBottom = true;
+  const token = ++scrollToLatestToken;
+  let frames = 0;
+  const pin = () => {
+    if (token !== scrollToLatestToken) return;
+    const el = document.querySelector<HTMLElement>(".chat-stage .chat-scroller");
+    if (el) el.scrollTop = el.scrollHeight;
+    frames += 1;
+    if (frames < 30) window.requestAnimationFrame(pin);
+  };
+  void nextTick(pin);
+}
+
 async function refresh(expectedSeq?: unknown) {
   const seq = typeof expectedSeq === "number" ? expectedSeq : pageSeq;
+  const wasAtBottom = atBottom;
   try {
     const data = await fetchPage();
     if (seq !== pageSeq) return;
-    messages.value = data.items || [];
+    messages.value = [...(data.items || [])].reverse();
+    locallyRemovedIds.value = new Set();
     nextCursor.value = data.next_cursor ?? null;
     loadMoreFailed.value = false;
     loadFailed.value = false;
+    if (wasAtBottom) scrollToLatest();
   } catch {
     if (seq === pageSeq && !messages.value.length) loadFailed.value = true;
   }
@@ -402,7 +455,10 @@ async function load() {
   try {
     await refresh(seq);
   } finally {
-    if (seq === pageSeq) loading.value = false;
+    if (seq === pageSeq) {
+      loading.value = false;
+      if (atBottom) scrollToLatest();
+    }
   }
 }
 
@@ -415,13 +471,12 @@ async function loadMore() {
     const data = await fetchPage(nextCursor.value);
     if (seq !== pageSeq) return;
     const seen = new Set(messages.value.map((m) => m.id));
-    for (const item of data.items || []) {
-      if (!seen.has(item.id)) {
-        seen.add(item.id);
-        messages.value.push(item);
-      }
-    }
+    const older = [...(data.items || [])]
+      .reverse()
+      .filter((item) => !seen.has(item.id));
+    if (older.length) messages.value = [...older, ...messages.value];
     nextCursor.value = data.next_cursor ?? null;
+    scheduleScrollerResize();
   } catch {
     if (seq === pageSeq) loadMoreFailed.value = true;
   } finally {
@@ -456,28 +511,59 @@ function clearFresh() {
 
 function onScroll(event: Event) {
   const el = event.currentTarget as HTMLElement;
-  atTop = el.scrollTop <= 8;
-  if (el.scrollHeight - el.scrollTop - el.clientHeight < 240) void loadMore();
-}
-
-function keepAtTop(wasAtTop: boolean) {
-  if (!wasAtTop) return;
-  void nextTick(() => scrollerRef.value?.scrollToPosition?.(0));
+  atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 64;
+  if (el.scrollTop <= 240 && nextCursor.value != null && !loadingMore.value) {
+    void loadMore();
+  }
 }
 
 function onDeleted() {
   closeDetail();
+  invalidateSourceChats();
   void refresh();
 }
 
 function onCardDeleted(id: number) {
   if (selection.ids.includes(id)) selection.toggle(id);
   if (detailId.value === id) closeDetail();
+  const next = new Set(locallyRemovedIds.value);
+  next.add(id);
+  locallyRemovedIds.value = next;
+  messages.value = messages.value.map((item) => (item.id === id ? item : { ...item }));
+  invalidateSourceChats();
+  scheduleScrollerResize();
+}
+
+function onCardRestored(id: number) {
+  if (!locallyRemovedIds.value.has(id)) return;
+  const next = new Set(locallyRemovedIds.value);
+  next.delete(id);
+  locallyRemovedIds.value = next;
+  messages.value = messages.value.map((item) => (item.id === id ? item : { ...item }));
+  invalidateSourceChats();
+  scheduleScrollerResize();
 }
 
 function onCardUpdated(id: number) {
   if (detailId.value === id) void refresh();
-  void onMessageUpdated(id);
+  invalidateSourceChats();
+  void onMessageUpdated(id).then(scheduleScrollerResize);
+}
+
+function scheduleScrollerResize() {
+  void nextTick(() => {
+    scrollerRef.value?.forceUpdate();
+    window.requestAnimationFrame(() => scrollerRef.value?.forceUpdate());
+  });
+}
+
+function onMessageResized() {
+  scheduleScrollerResize();
+}
+
+function onBulkChanged() {
+  invalidateSourceChats();
+  void refresh();
 }
 
 function goBack() {
@@ -497,13 +583,14 @@ function mergeLatest() {
     try {
       const data = await fetchPage();
       if (seq !== pageSeq) return;
-      const wasAtTop = atTop;
+      const wasAtBottom = atBottom;
       const before = new Set(messages.value.map((m) => m.id));
       const merged = new Map(messages.value.map((m) => [m.id, m]));
       for (const item of data.items || []) merged.set(item.id, item);
-      messages.value = [...merged.values()].sort((a, b) => b.id - a.id);
+      messages.value = [...merged.values()].sort((a, b) => a.id - b.id);
       markFresh((data.items || []).filter((item) => !before.has(item.id)).map((item) => item.id));
-      keepAtTop(wasAtTop);
+      if (wasAtBottom) scrollToLatest();
+      scheduleScrollerResize();
     } catch {
       /* ignore transient refresh failures */
     }
@@ -527,6 +614,14 @@ function connectWs() {
   socket.onmessage = (ev) => {
     try {
       const data = JSON.parse(ev.data);
+      if (data.type === "chats-changed") {
+        invalidateSourceChats();
+        return;
+      }
+      if (data.type === "conversation-prefs") {
+        if (data.kind === "source") invalidateSourceChats();
+        return;
+      }
       if (data.type === "media" && data.media && data.message_id != null) {
         const index = messages.value.findIndex((m) => m.id === data.message_id);
         if (index >= 0) {
@@ -541,6 +636,7 @@ function connectWs() {
       }
       if (data.type !== "message" || !data.item) return;
       const item = data.item as Msg;
+      invalidateSourceChats();
       const inChat =
         chatId.value == null ||
         (item.tg_chat_id === chatId.value &&
@@ -549,13 +645,18 @@ function connectWs() {
         scheduleLiveRefresh();
         return;
       }
-      const wasAtTop = atTop;
+      const wasAtBottom = atBottom;
       const idx = messages.value.findIndex((m) => m.id === item.id);
       if (idx >= 0) messages.value[idx] = item;
       else {
-        messages.value.unshift(item);
+        const last = messages.value[messages.value.length - 1];
+        if (!last || item.id > last.id) messages.value.push(item);
+        else {
+          messages.value = [...messages.value, item].sort((a, b) => a.id - b.id);
+        }
         markFresh([item.id]);
-        keepAtTop(wasAtTop);
+        if (wasAtBottom) scrollToLatest();
+        scheduleScrollerResize();
       }
     } catch {
       /* ignore malformed frames */
@@ -580,11 +681,12 @@ async function resetAndLoad() {
   closeDetail();
   galleryOpen.value = false;
   messages.value = [];
+  locallyRemovedIds.value = new Set();
   clearFresh();
   nextCursor.value = null;
   loadMoreFailed.value = false;
   loadingMore.value = false;
-  atTop = true;
+  atBottom = true;
   await load();
 }
 
@@ -599,7 +701,7 @@ watch(
 );
 
 watch(activeFilter, () => {
-  void nextTick(() => scrollerRef.value?.scrollToPosition?.(0));
+  scrollToLatest();
 });
 
 onMounted(async () => {
@@ -621,6 +723,7 @@ onBeforeUnmount(() => {
   window.clearTimeout(replyNoticeTimer);
   window.clearTimeout(wsReconnectTimer);
   if (replyLoadTimer) clearTimeout(replyLoadTimer);
+  scrollToLatestToken += 1;
   clearFresh();
   if (socket) {
     socket.onclose = null;
@@ -708,8 +811,8 @@ onBeforeUnmount(() => {
     <div class="flex min-h-0 flex-1">
       <div class="flex min-w-0 flex-1 flex-col">
         <BulkActionBar
-          @changed="refresh"
-          @deleted="refresh"
+          @changed="onBulkChanged"
+          @deleted="onBulkChanged"
           @select-all="selection.set(visibleMessages.map((message) => message.id))"
         />
 
@@ -762,6 +865,7 @@ onBeforeUnmount(() => {
           </div>
           <DynamicScroller
             v-else
+            :key="chatScope.key"
             ref="scrollerRef"
             class="chat-scroller min-h-0 flex-1"
             :items="visibleMessages"
@@ -774,7 +878,11 @@ onBeforeUnmount(() => {
               <DynamicScrollerItem :item="item" :active="active">
                 <div class="group" :class="isChat ? 'conversation-column' : 'feed-column'">
                   <ChatDateDivider
-                    v-if="isDayStart(item, index) && messageDayLabel(item.date)"
+                    v-if="
+                      !locallyRemovedIds.has(item.id) &&
+                      isDayStart(item, index) &&
+                      messageDayLabel(item.date)
+                    "
                     :label="messageDayLabel(item.date)"
                   />
                   <MessageCard
@@ -794,10 +902,16 @@ onBeforeUnmount(() => {
                     @topic="onTopic"
                     @select="selection.toggle"
                     @deleted="onCardDeleted"
+                    @restored="onCardRestored"
                     @updated="onCardUpdated"
+                    @resized="onMessageResized"
                   />
                   <MessageLocalReplies
-                    v-if="localReplyLoaded.has(item.id) && ((localReplies[item.id]?.length ?? 0) > 0 || replyComposerId === item.id)"
+                    v-if="
+                      !locallyRemovedIds.has(item.id) &&
+                      localReplyLoaded.has(item.id) &&
+                      ((localReplies[item.id]?.length ?? 0) > 0 || replyComposerId === item.id)
+                    "
                     :message-id="item.id"
                     :replies="localReplies[item.id] || []"
                     compact
@@ -805,7 +919,14 @@ onBeforeUnmount(() => {
                     @update:replies="localReplies[item.id] = $event"
                     @open-composer="replyComposerId = item.id"
                   />
-                  <div v-else-if="localReplyLoaded.has(item.id) && !selection.active" class="mt-1 hidden justify-start pl-1 md:flex">
+                  <div
+                    v-else-if="
+                      !locallyRemovedIds.has(item.id) &&
+                      localReplyLoaded.has(item.id) &&
+                      !selection.active
+                    "
+                    class="mt-1 hidden justify-start pl-1 md:flex"
+                  >
                     <button
                       type="button"
                       class="invisible text-caption text-muted transition-colors hover:text-accent group-hover:visible group-focus-within:visible"
@@ -815,10 +936,10 @@ onBeforeUnmount(() => {
                 </div>
               </DynamicScrollerItem>
             </template>
-            <template #after>
+            <template #before>
               <div
                 v-if="nextCursor != null || loadMoreFailed"
-                class="mx-auto w-full max-w-[52rem] px-3 pb-4 pt-1 text-center sm:px-4"
+                class="mx-auto w-full max-w-[52rem] px-3 pb-1 pt-4 text-center sm:px-4"
               >
                 <AppButton
                   v-if="nextCursor != null"

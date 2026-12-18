@@ -35,7 +35,7 @@ import { confirmDialog } from "../lib/confirm";
 import { copyTextToClipboard } from "../lib/clipboard";
 import { useProfile } from "../lib/profile";
 
-type Tab = "account" | "general" | "telegram" | "media" | "storage" | "about";
+type Tab = "account" | "general" | "telegram" | "media" | "storage" | "backup" | "about";
 
 interface StorageSource {
   title: string | null;
@@ -407,7 +407,7 @@ async function storageRequest<T>(path: string, init: RequestInit = {}): Promise<
   return response.json() as Promise<T>;
 }
 
-const tabKeys: Tab[] = ["account", "general", "telegram", "media", "storage", "about"];
+const tabKeys: Tab[] = ["account", "general", "telegram", "media", "storage", "backup", "about"];
 function tabFromQuery(): Tab {
   const value = String(route.query.tab || "");
   return tabKeys.includes(value as Tab) ? (value as Tab) : "general";
@@ -421,6 +421,7 @@ const tabs = computed<{ key: Tab; label: string }[]>(() => [
   { key: "telegram", label: t("settings.tabTelegram") },
   { key: "media", label: t("settings.tabMedia") },
   { key: "storage", label: t("settings.tabStorage") },
+  { key: "backup", label: t("settings.tabBackup") },
   { key: "about", label: t("settings.tabAbout") },
 ]);
 
@@ -1285,9 +1286,12 @@ async function loadAbout() {
 
 async function ensureStorage() {
   if (!storageLoaded.value) await loadStorage();
-  if (!backupsLoaded.value) await loadBackups();
   if (!storageReportLoaded.value) await scanStorage();
   if (!trashPreviewLoaded.value) await loadTrashPurgePreview();
+}
+
+async function ensureBackups() {
+  if (!backupsLoaded.value) await loadBackups();
 }
 
 async function ensureAbout() {
@@ -1431,7 +1435,7 @@ async function createBackup() {
     );
     backupsLoaded.value = false;
     storageLoaded.value = false;
-    await ensureStorage();
+    await Promise.all([loadBackups(), loadStorage()]);
   } catch (e: any) {
     showNotice(e?.message || t("settings.backupFailed"), "error");
   } finally {
@@ -1602,6 +1606,7 @@ watch(active, (tab) => {
   }
   if (tab === "general") void loadWallpapers();
   if (tab === "storage") void ensureStorage();
+  if (tab === "backup") void ensureBackups();
   if (tab === "about") void ensureAbout();
 });
 
@@ -1609,6 +1614,8 @@ onMounted(() => {
   void load();
   void loadProfile();
   void loadWallpapers();
+  if (active.value === "storage") void ensureStorage();
+  if (active.value === "backup") void ensureBackups();
   void rehydrateRestore();
 });
 </script>
@@ -2487,7 +2494,7 @@ onMounted(() => {
       v-else-if="active === 'storage'"
       role="tabpanel"
       :aria-label="t('settings.tabStorage')"
-      class="workspace-form grid items-start gap-4 lg:grid-cols-2"
+      class="workspace-form grid items-start gap-4"
     >
 
       <div class="card overflow-hidden p-0">
@@ -2531,7 +2538,7 @@ onMounted(() => {
                 </button>
               </span>
             </div>
-            <dl class="grid grid-cols-2 gap-2">
+            <dl class="grid grid-cols-2 gap-2 md:grid-cols-4">
               <div class="rounded-lg border border-line/70 bg-panel2/35 p-3">
                 <dt class="text-meta text-muted">{{ t("settings.storageDb") }}</dt>
                 <dd class="mt-1 text-body font-semibold tabular-nums text-fg">
@@ -2589,399 +2596,7 @@ onMounted(() => {
         </div>
       </div>
 
-      <div class="card overflow-hidden p-0 lg:self-start">
-        <div class="toolbar">
-          <h3 class="toolbar-title">{{ t("settings.backupsTitle") }}</h3>
-          <div class="toolbar-actions">
-            <button
-              type="button"
-              class="text-meta text-accent transition-colors hover:underline disabled:opacity-50"
-              :disabled="backupsLoading"
-              @click="loadBackups"
-            >
-              {{ t("common.refresh") }}
-            </button>
-          </div>
-        </div>
-        <div class="space-y-2 p-3">
-          <div class="rounded-lg border border-line/70 px-3 py-2 text-meta">
-            <p class="text-fg2">
-              {{
-                lastBackupAt
-                  ? t("settings.backupLastSuccess", { time: formatMtime(lastBackupAt) })
-                  : t("settings.backupLastSuccessNever")
-              }}
-            </p>
-            <p v-if="lastBackupError" class="mt-1 text-danger" role="alert">
-              {{ t("settings.backupLastError", { error: lastBackupError }) }}
-            </p>
-          </div>
-          <form class="flex flex-col gap-2 sm:flex-row sm:items-end" @submit.prevent="createBackup">
-            <div class="min-w-0 flex-1">
-              <label class="label" for="settings-backup-passphrase">
-                {{ t("settings.backupPassphrase") }}
-              </label>
-              <input
-                id="settings-backup-passphrase"
-                v-model="backupPassphrase"
-                type="password"
-                autocomplete="new-password"
-                class="input h-11"
-                :placeholder="t('settings.backupPassphrasePlaceholder')"
-              />
-            </div>
-            <AppButton
-              type="submit"
-              variant="primary"
-              class="min-h-11"
-              :disabled="backupBusy || restoringBackup !== ''"
-              :loading="backupBusy"
-            >
-              {{ backupBusy ? t("settings.backupRunning") : t("settings.backupNow") }}
-            </AppButton>
-          </form>
-          <p class="text-meta text-muted">{{ t("settings.backupPassphraseHint") }}</p>
-        </div>
-      </div>
-
-      <div class="card overflow-hidden p-0 lg:col-span-2">
-        <div class="toolbar">
-          <div class="flex min-w-0 items-center gap-1.5">
-            <h3 class="toolbar-title">{{ t("settings.backupHistoryTitle") }}</h3>
-            <span
-              v-if="backups.length"
-              class="chip min-h-0 px-2 py-0 text-caption tabular-nums"
-            >{{ backups.length }}</span>
-          </div>
-          <div class="toolbar-actions">
-            <button
-              type="button"
-              class="text-meta text-accent transition-colors hover:underline disabled:opacity-50"
-              :disabled="backupsLoading"
-              @click="loadBackups"
-            >
-              {{ t("common.refresh") }}
-            </button>
-          </div>
-        </div>
-        <div class="space-y-2 p-3">
-          <p
-            v-if="restorePending"
-            class="rounded-lg bg-warning/15 px-3 py-2 text-meta text-warning"
-            role="alert"
-          >
-            {{ restorePending }}
-          </p>
-          <div
-            v-if="restoreTarget"
-            ref="restorePanel"
-            tabindex="-1"
-            class="space-y-3 rounded-lg border border-line p-3 outline-none"
-            role="region"
-            :aria-label="t('settings.backupPreflightTitle')"
-          >
-            <div class="flex items-start justify-between gap-3">
-              <div class="min-w-0">
-                <p class="text-meta font-semibold text-fg2">
-                  {{ t("settings.backupPreflightTitle") }}
-                </p>
-                <p class="truncate text-meta text-muted" :title="restoreTarget.name">
-                  {{ restoreTarget.name }}
-                </p>
-              </div>
-              <button
-                type="button"
-                class="min-h-11 min-w-11 shrink-0 px-2 text-meta text-muted transition-colors hover:text-fg disabled:opacity-50"
-                :disabled="restoreBusy"
-                @click="closeRestore"
-              >
-                {{ t("common.close") }}
-              </button>
-            </div>
-
-            <form
-              v-if="restoreTarget.encrypted && !restorePreflight"
-              class="flex flex-col gap-2 sm:flex-row sm:items-center"
-              @submit.prevent="runPreflight"
-            >
-              <input
-                ref="restorePasswordInput"
-                v-model="restorePassphrase"
-                type="password"
-                autocomplete="new-password"
-                class="input h-11 min-w-0 flex-1"
-                :placeholder="t('settings.backupPassphrasePlaceholder')"
-                :aria-label="t('settings.backupPassphrase')"
-              />
-              <AppButton
-                type="submit"
-                class="min-h-11"
-                :loading="preflightLoading"
-              >
-                {{ t("settings.backupPreflightRun") }}
-              </AppButton>
-            </form>
-
-            <p v-if="preflightLoading" class="text-meta text-muted">
-              {{ t("settings.backupPreflightRunning") }}
-            </p>
-            <p v-if="preflightError" class="text-meta text-danger" role="alert">
-              {{ preflightError }}
-            </p>
-
-            <template v-if="restorePreflight">
-              <dl class="grid gap-1 text-meta sm:grid-cols-2">
-                <div class="flex items-center justify-between gap-3">
-                  <dt class="text-muted">{{ t("settings.backupEncrypted") }}</dt>
-                  <dd class="text-fg2">
-                    {{ restorePreflight.encrypted ? t("settings.backupYes") : t("settings.backupNo") }}
-                  </dd>
-                </div>
-                <div class="flex items-center justify-between gap-3">
-                  <dt class="text-muted">{{ t("settings.backupSize") }}</dt>
-                  <dd class="text-fg2">{{ formatBytes(restorePreflight.size) }}</dd>
-                </div>
-                <div class="flex items-center justify-between gap-3">
-                  <dt class="text-muted">{{ t("settings.backupPreflightIntegrity") }}</dt>
-                  <dd class="text-fg2">
-                    {{ restorePreflight.verify?.integrity || t("common.unknown") }}
-                  </dd>
-                </div>
-                <div class="flex items-center justify-between gap-3">
-                  <dt class="text-muted">{{ t("settings.backupPreflightConflicts") }}</dt>
-                  <dd class="text-fg2">{{ restorePreflight.conflict_count }}</dd>
-                </div>
-                <div class="flex items-center justify-between gap-3">
-                  <dt class="text-muted">{{ t("settings.backupPreflightDiskFree") }}</dt>
-                  <dd class="text-fg2">{{ formatBytes(restorePreflight.disk_free) }}</dd>
-                </div>
-              </dl>
-              <p v-if="!restorePreflight.verify_ok" class="text-meta text-danger" role="alert">
-                {{ restorePreflight.verify_error || t("settings.backupPreflightVerifyFailed") }}
-              </p>
-              <ul
-                v-if="restorePreflight.conflicts.length"
-                class="max-h-32 space-y-1 overflow-y-auto rounded border border-line/70 p-2 text-meta text-muted"
-              >
-                <li v-for="conflict in restorePreflight.conflicts.slice(0, 20)" :key="conflict">
-                  {{ conflict }}
-                </li>
-              </ul>
-              <ul
-                v-if="restorePreflight.hot_restore_blockers.length"
-                class="space-y-1 rounded border border-danger/40 bg-danger/10 p-2 text-meta text-danger"
-                role="alert"
-              >
-                <li
-                  v-for="blocker in restorePreflight.hot_restore_blockers"
-                  :key="blocker"
-                >
-                  {{ blocker }}
-                </li>
-              </ul>
-              <p v-if="restoreProgress" class="text-meta text-fg2" role="status">
-                {{
-                  t("settings.backupRestoreProgress", {
-                    stage: t(`settings.backupStage.${restoreProgress.state}`),
-                  })
-                }}
-                <span v-if="restoreProgress.error" class="text-danger">
-                  {{ restoreProgress.error }}
-                </span>
-              </p>
-              <div class="flex flex-wrap items-center gap-2">
-                <AppButton
-                  type="button"
-                  variant="danger"
-                  class="min-h-11"
-                  :disabled="!restorePreflight.can_restore || restoreBusy"
-                  :loading="restoreBusy"
-                  @click="confirmRestore"
-                >
-                  {{ t("settings.backupRestoreNow") }}
-                </AppButton>
-                <button
-                  type="button"
-                  class="min-h-11 px-2 text-meta text-muted transition-colors hover:text-fg disabled:opacity-50"
-                  :disabled="restoreBusy"
-                  @click="closeRestore"
-                >
-                  {{ t("common.cancel") }}
-                </button>
-              </div>
-            </template>
-          </div>
-
-          <div v-if="backupsLoading" class="py-4 text-center text-meta text-muted">
-            {{ t("common.loading") }}
-          </div>
-          <div v-else-if="backupsFailed" class="py-4 text-center text-meta">
-            <p class="text-danger">{{ t("common.failed") }}</p>
-            <button type="button" class="btn-ghost mt-2" @click="loadBackups">
-              {{ t("common.retry") }}
-            </button>
-          </div>
-          <p v-else-if="backups.length === 0" class="py-4 text-center text-meta text-muted">
-            {{ t("settings.backupEmpty") }}
-          </p>
-          <div v-else class="overflow-hidden rounded-xl border border-line/70">
-            <div class="hidden grid-cols-[minmax(0,1fr)_6rem_11rem_auto] items-center gap-3 border-b border-line/70 bg-panel2/40 px-3 py-2 text-caption font-semibold uppercase tracking-[0.05em] text-muted sm:grid">
-              <span>{{ t("settings.backupHistoryFile") }}</span>
-              <span>{{ t("settings.backupHistorySize") }}</span>
-              <span>{{ t("settings.backupHistoryTime") }}</span>
-              <span class="text-right">{{ t("settings.backupHistoryActions") }}</span>
-            </div>
-            <div class="max-h-[22rem] divide-y divide-line overflow-y-auto">
-              <div v-for="backup in backups" :key="backup.name" class="px-3 py-2.5">
-                <div class="grid gap-1.5 sm:grid-cols-[minmax(0,1fr)_6rem_11rem_auto] sm:items-center sm:gap-3">
-                  <div class="flex min-w-0 items-center gap-2">
-                    <span class="min-w-0 truncate font-medium text-fg2" :title="backup.name">
-                      {{ backup.name }}
-                    </span>
-                    <span
-                      v-if="backup.encrypted"
-                      class="chip shrink-0 border-accent/40 bg-accent/10 text-accent"
-                    >
-                      {{ t("settings.backupEncrypted") }}
-                    </span>
-                  </div>
-                  <span class="text-meta text-muted">
-                    {{ formatBytes(backupBytes(backup)) }}
-                    <span v-if="formatMtime(backup.mtime)" class="sm:hidden">
-                      · {{ formatMtime(backup.mtime) }}
-                    </span>
-                  </span>
-                  <span class="hidden text-meta text-muted sm:block">
-                    {{ formatMtime(backup.mtime) }}
-                  </span>
-                  <div class="flex flex-wrap items-center gap-x-2 sm:justify-end">
-                    <button
-                      type="button"
-                      class="min-h-11 px-1 text-meta text-fg2 transition-colors hover:text-accent hover:underline disabled:opacity-50"
-                      :disabled="restoreBusy || verifyBusy === backup.name || deletingBackup === backup.name"
-                      @click="startVerify(backup)"
-                    >
-                      {{ verifyBusy === backup.name ? t("common.loading") : t("settings.backupVerify") }}
-                    </button>
-                    <button
-                      type="button"
-                      class="min-h-11 px-1 text-meta text-accent transition-colors hover:underline disabled:opacity-50"
-                      :disabled="restoreBusy || deletingBackup === backup.name"
-                      @click="openRestore(backup)"
-                    >
-                      {{ t("trash.restore") }}
-                    </button>
-                    <button
-                      type="button"
-                      class="min-h-11 px-1 text-meta text-danger transition-colors hover:underline disabled:opacity-50"
-                      :disabled="restoreBusy || deletingBackup === backup.name || verifyBusy === backup.name"
-                      @click="deleteBackup(backup)"
-                    >
-                      {{ deletingBackup === backup.name ? t("common.loading") : t("settings.backupDelete") }}
-                    </button>
-                  </div>
-                </div>
-                <form
-                  v-if="verifyTarget === backup.name"
-                  class="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center"
-                  @submit.prevent="confirmVerify"
-                >
-                  <input
-                    :id="`settings-backup-verify-${backup.name}`"
-                    v-model="verifyPassphrase"
-                    type="password"
-                    autocomplete="new-password"
-                    class="input h-11 min-w-0 flex-1"
-                    :placeholder="t('settings.backupPassphrasePlaceholder')"
-                    :aria-label="t('settings.backupPassphrase')"
-                  />
-                  <AppButton
-                    type="submit"
-                    class="min-h-11"
-                    :loading="verifyBusy === backup.name"
-                  >
-                    {{ t("settings.backupVerify") }}
-                  </AppButton>
-                  <button
-                    type="button"
-                    class="min-h-11 px-2 text-meta text-muted transition-colors hover:text-fg"
-                    @click="cancelVerify"
-                  >
-                    {{ t("common.cancel") }}
-                  </button>
-                </form>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="card space-y-3 lg:col-span-2">
-        <div class="flex items-center gap-2">
-          <h3 class="text-body font-semibold">{{ t("settings.backupAutoTitle") }}</h3>
-          <span v-if="backupDirty" class="chip border-warning/40 bg-warning/10 text-warning">{{ t("settings.unsaved") }}</span>
-        </div>
-        <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          <div>
-            <label class="label" for="settings-backup-interval">
-              {{ t("settings.backupInterval") }}
-            </label>
-            <input
-              id="settings-backup-interval"
-              v-model.number="plain.backup_interval_hours"
-              type="number"
-              min="0"
-              class="input"
-            />
-          </div>
-          <div>
-            <label class="label" for="settings-backup-keep">{{ t("settings.backupKeep") }}</label>
-            <input
-              id="settings-backup-keep"
-              v-model.number="plain.backup_keep"
-              type="number"
-              min="1"
-              class="input"
-            />
-          </div>
-          <div>
-            <label class="label" for="settings-job-retention">{{ t("settings.jobRetention") }}</label>
-            <input
-              id="settings-job-retention"
-              v-model.number="plain.job_retention_days"
-              type="number"
-              min="0"
-              class="input"
-            />
-            <p class="mt-1 text-meta text-muted">{{ t("settings.jobRetentionHint") }}</p>
-          </div>
-          <div>
-            <label class="label flex flex-wrap items-baseline justify-between gap-2" for="settings-backup-auto-passphrase">
-              <span>{{ t("settings.backupAutoPassphrase") }}</span>
-              <span class="font-normal text-muted">{{ t("settings.current") }}: {{ masked.backup_passphrase || t("common.unset") }}</span>
-            </label>
-            <input
-              id="settings-backup-auto-passphrase"
-              v-model="backupAutoPassphrase"
-              type="password"
-              autocomplete="new-password"
-              class="input"
-              :placeholder="t('settings.backupAutoPassphrasePlaceholder')"
-            />
-            <p class="mt-1 text-meta text-muted">{{ t("settings.backupAutoPassphraseHint") }}</p>
-          </div>
-        </div>
-        <div class="flex items-center gap-2">
-          <AppButton variant="primary" :disabled="savingBackupSettings || !backupDirty" :loading="savingBackupSettings" @click="saveBackupSettings">
-            {{ savingBackupSettings ? t("common.saving") : t("settings.save") }}
-          </AppButton>
-          <button v-if="backupDirty" type="button" class="text-meta text-muted transition-colors hover:text-fg" @click="resetBackup">
-            {{ t("settings.discard") }}
-          </button>
-        </div>
-      </div>
-
-      <div class="card overflow-hidden p-0 lg:col-span-2">
+      <div class="card overflow-hidden p-0">
         <div class="toolbar">
           <div class="flex min-w-0 items-center gap-1.5">
             <h3 class="toolbar-title">{{ t("settings.storageReportTitle") }}</h3>
@@ -3167,7 +2782,7 @@ onMounted(() => {
         </div>
       </div>
 
-      <div class="card overflow-hidden p-0 lg:col-span-2">
+      <div class="card overflow-hidden p-0">
         <div class="toolbar">
           <div class="flex min-w-0 items-center gap-1.5">
             <h3 class="toolbar-title">{{ t("settings.trashRetentionTitle") }}</h3>
@@ -3269,19 +2884,9 @@ onMounted(() => {
         </div>
       </div>
 
-      <div class="card overflow-hidden p-0 lg:col-span-2">
+      <div class="card overflow-hidden p-0">
         <div class="toolbar">
           <h3 class="toolbar-title">{{ t("settings.storageSourcesTitle") }}</h3>
-          <div class="toolbar-actions">
-            <button
-              type="button"
-              class="text-meta text-accent transition-colors hover:underline disabled:opacity-50"
-              :disabled="storageLoading"
-              @click="loadStorage"
-            >
-              {{ t("common.refresh") }}
-            </button>
-          </div>
         </div>
         <div v-if="storageLoading" class="py-4 text-center text-meta text-muted">
           {{ t("common.loading") }}
@@ -3343,12 +2948,14 @@ onMounted(() => {
         </div>
       </div>
 
-      <div class="card space-y-3 lg:col-span-2">
-        <div class="flex items-center gap-1.5">
-          <h3 class="text-body font-semibold">{{ t("settings.exportTitle") }}</h3>
-          <InfoTip :content="t('settings.exportHint')" />
+      <div class="card overflow-hidden p-0">
+        <div class="toolbar">
+          <div class="flex min-w-0 items-center gap-1.5">
+            <h3 class="toolbar-title">{{ t("settings.exportTitle") }}</h3>
+            <InfoTip :content="t('settings.exportHint')" />
+          </div>
         </div>
-        <div class="flex flex-wrap gap-2">
+        <div class="flex flex-wrap gap-2 p-3">
           <button class="btn-ghost" :disabled="exporting" @click="exportSettings">
             {{ exporting ? t("common.loading") : t("settings.export") }}
           </button>
@@ -3364,6 +2971,400 @@ onMounted(() => {
           />
         </div>
       </div>
+    </section>
+
+    <section
+      v-else-if="active === 'backup'"
+      role="tabpanel"
+      :aria-label="t('settings.tabBackup')"
+      class="workspace-form grid items-start gap-4"
+    >
+      <div class="card overflow-hidden p-0">
+        <div class="toolbar">
+          <h3 class="toolbar-title">{{ t("settings.backupsTitle") }}</h3>
+          <div class="toolbar-actions">
+            <button
+              type="button"
+              class="text-meta text-accent transition-colors hover:underline disabled:opacity-50"
+              :disabled="backupsLoading"
+              @click="loadBackups"
+            >
+              {{ t("common.refresh") }}
+            </button>
+          </div>
+        </div>
+        <div class="space-y-2 p-3">
+          <div class="rounded-lg border border-line/70 px-3 py-2 text-meta">
+            <p class="text-fg2">
+              {{
+                lastBackupAt
+                  ? t("settings.backupLastSuccess", { time: formatMtime(lastBackupAt) })
+                  : t("settings.backupLastSuccessNever")
+              }}
+            </p>
+            <p v-if="lastBackupError" class="mt-1 text-danger" role="alert">
+              {{ t("settings.backupLastError", { error: lastBackupError }) }}
+            </p>
+          </div>
+          <form class="flex flex-col gap-2 sm:flex-row sm:items-end" @submit.prevent="createBackup">
+            <div class="min-w-0 flex-1">
+              <label class="label" for="settings-backup-passphrase">
+                {{ t("settings.backupPassphrase") }}
+              </label>
+              <input
+                id="settings-backup-passphrase"
+                v-model="backupPassphrase"
+                type="password"
+                autocomplete="new-password"
+                class="input h-11"
+                :placeholder="t('settings.backupPassphrasePlaceholder')"
+              />
+            </div>
+            <AppButton
+              type="submit"
+              variant="primary"
+              class="min-h-11"
+              :disabled="backupBusy || restoringBackup !== ''"
+              :loading="backupBusy"
+            >
+              {{ backupBusy ? t("settings.backupRunning") : t("settings.backupNow") }}
+            </AppButton>
+          </form>
+          <p class="text-meta text-muted">{{ t("settings.backupPassphraseHint") }}</p>
+        </div>
+      </div>
+
+      <div class="card overflow-hidden p-0">
+        <div class="toolbar">
+          <div class="flex min-w-0 items-center gap-1.5">
+            <h3 class="toolbar-title">{{ t("settings.backupHistoryTitle") }}</h3>
+            <span
+              v-if="backups.length"
+              class="chip min-h-0 px-2 py-0 text-caption tabular-nums"
+            >{{ backups.length }}</span>
+          </div>
+        </div>
+        <div class="space-y-2 p-3">
+          <p
+            v-if="restorePending"
+            class="rounded-lg bg-warning/15 px-3 py-2 text-meta text-warning"
+            role="alert"
+          >
+            {{ restorePending }}
+          </p>
+          <div
+            v-if="restoreTarget"
+            ref="restorePanel"
+            tabindex="-1"
+            class="space-y-3 rounded-lg border border-line p-3 outline-none"
+            role="region"
+            :aria-label="t('settings.backupPreflightTitle')"
+          >
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <p class="text-meta font-semibold text-fg2">
+                  {{ t("settings.backupPreflightTitle") }}
+                </p>
+                <p class="truncate font-mono text-meta text-muted" :title="restoreTarget.name">
+                  {{ restoreTarget.name }}
+                </p>
+              </div>
+              <button
+                type="button"
+                class="min-h-11 min-w-11 shrink-0 px-2 text-meta text-muted transition-colors hover:text-fg disabled:opacity-50"
+                :disabled="restoreBusy"
+                @click="closeRestore"
+              >
+                {{ t("common.close") }}
+              </button>
+            </div>
+
+            <form
+              v-if="restoreTarget.encrypted && !restorePreflight"
+              class="flex flex-col gap-2 sm:flex-row sm:items-center"
+              @submit.prevent="runPreflight"
+            >
+              <input
+                ref="restorePasswordInput"
+                v-model="restorePassphrase"
+                type="password"
+                autocomplete="new-password"
+                class="input h-11 min-w-0 flex-1"
+                :placeholder="t('settings.backupPassphrasePlaceholder')"
+                :aria-label="t('settings.backupPassphrase')"
+              />
+              <AppButton
+                type="submit"
+                class="min-h-11"
+                :loading="preflightLoading"
+              >
+                {{ t("settings.backupPreflightRun") }}
+              </AppButton>
+            </form>
+
+            <p v-if="preflightLoading" class="text-meta text-muted">
+              {{ t("settings.backupPreflightRunning") }}
+            </p>
+            <p v-if="preflightError" class="text-meta text-danger" role="alert">
+              {{ preflightError }}
+            </p>
+
+            <template v-if="restorePreflight">
+              <dl class="grid gap-1 text-meta sm:grid-cols-2">
+                <div class="flex items-center justify-between gap-3">
+                  <dt class="text-muted">{{ t("settings.backupEncrypted") }}</dt>
+                  <dd class="text-fg2">
+                    {{ restorePreflight.encrypted ? t("settings.backupYes") : t("settings.backupNo") }}
+                  </dd>
+                </div>
+                <div class="flex items-center justify-between gap-3">
+                  <dt class="text-muted">{{ t("settings.backupSize") }}</dt>
+                  <dd class="text-fg2">{{ formatBytes(restorePreflight.size) }}</dd>
+                </div>
+                <div class="flex items-center justify-between gap-3">
+                  <dt class="text-muted">{{ t("settings.backupPreflightIntegrity") }}</dt>
+                  <dd class="text-fg2">
+                    {{ restorePreflight.verify?.integrity || t("common.unknown") }}
+                  </dd>
+                </div>
+                <div class="flex items-center justify-between gap-3">
+                  <dt class="text-muted">{{ t("settings.backupPreflightConflicts") }}</dt>
+                  <dd class="text-fg2">{{ restorePreflight.conflict_count }}</dd>
+                </div>
+                <div class="flex items-center justify-between gap-3">
+                  <dt class="text-muted">{{ t("settings.backupPreflightDiskFree") }}</dt>
+                  <dd class="text-fg2">{{ formatBytes(restorePreflight.disk_free) }}</dd>
+                </div>
+              </dl>
+              <p v-if="!restorePreflight.verify_ok" class="text-meta text-danger" role="alert">
+                {{ restorePreflight.verify_error || t("settings.backupPreflightVerifyFailed") }}
+              </p>
+              <ul
+                v-if="restorePreflight.conflicts.length"
+                class="max-h-32 space-y-1 overflow-y-auto rounded border border-line/70 p-2 text-meta text-muted"
+              >
+                <li v-for="conflict in restorePreflight.conflicts.slice(0, 20)" :key="conflict">
+                  {{ conflict }}
+                </li>
+              </ul>
+              <ul
+                v-if="restorePreflight.hot_restore_blockers.length"
+                class="space-y-1 rounded border border-danger/40 bg-danger/10 p-2 text-meta text-danger"
+                role="alert"
+              >
+                <li
+                  v-for="blocker in restorePreflight.hot_restore_blockers"
+                  :key="blocker"
+                >
+                  {{ blocker }}
+                </li>
+              </ul>
+              <p v-if="restoreProgress" class="text-meta text-fg2" role="status">
+                {{
+                  t("settings.backupRestoreProgress", {
+                    stage: t(`settings.backupStage.${restoreProgress.state}`),
+                  })
+                }}
+                <span v-if="restoreProgress.error" class="text-danger">
+                  {{ restoreProgress.error }}
+                </span>
+              </p>
+              <div class="flex flex-wrap items-center gap-2">
+                <AppButton
+                  type="button"
+                  variant="danger"
+                  class="min-h-11"
+                  :disabled="!restorePreflight.can_restore || restoreBusy"
+                  :loading="restoreBusy"
+                  @click="confirmRestore"
+                >
+                  {{ t("settings.backupRestoreNow") }}
+                </AppButton>
+                <button
+                  type="button"
+                  class="min-h-11 px-2 text-meta text-muted transition-colors hover:text-fg disabled:opacity-50"
+                  :disabled="restoreBusy"
+                  @click="closeRestore"
+                >
+                  {{ t("common.cancel") }}
+                </button>
+              </div>
+            </template>
+          </div>
+
+          <div v-if="backupsLoading" class="py-4 text-center text-meta text-muted">
+            {{ t("common.loading") }}
+          </div>
+          <div v-else-if="backupsFailed" class="py-4 text-center text-meta">
+            <p class="text-danger">{{ t("common.failed") }}</p>
+            <button type="button" class="btn-ghost mt-2" @click="loadBackups">
+              {{ t("common.retry") }}
+            </button>
+          </div>
+          <p v-else-if="backups.length === 0" class="py-4 text-center text-meta text-muted">
+            {{ t("settings.backupEmpty") }}
+          </p>
+          <div v-else class="overflow-hidden rounded-xl border border-line/70">
+            <div class="hidden grid-cols-[minmax(0,1fr)_6rem_11rem_auto] items-center gap-3 border-b border-line/70 bg-panel2/40 px-3 py-2 text-caption font-semibold uppercase tracking-[0.05em] text-muted sm:grid">
+              <span>{{ t("settings.backupHistoryFile") }}</span>
+              <span>{{ t("settings.backupHistorySize") }}</span>
+              <span>{{ t("settings.backupHistoryTime") }}</span>
+              <span class="text-right">{{ t("settings.backupHistoryActions") }}</span>
+            </div>
+            <div class="max-h-[22rem] divide-y divide-line overflow-y-auto">
+              <div v-for="backup in backups" :key="backup.name" class="px-3 py-2.5">
+                <div class="grid gap-1.5 sm:grid-cols-[minmax(0,1fr)_6rem_11rem_auto] sm:items-center sm:gap-3">
+                  <div class="flex min-w-0 items-center gap-2">
+                    <span class="backup-name min-w-0 font-mono text-meta font-medium text-fg2" :title="backup.name">
+                      {{ backup.name }}
+                    </span>
+                    <span
+                      v-if="backup.encrypted"
+                      class="chip shrink-0 border-accent/40 bg-accent/10 text-accent"
+                    >
+                      {{ t("settings.backupEncrypted") }}
+                    </span>
+                  </div>
+                  <span class="text-meta text-muted">
+                    {{ formatBytes(backupBytes(backup)) }}
+                    <span v-if="formatMtime(backup.mtime)" class="sm:hidden">
+                      · {{ formatMtime(backup.mtime) }}
+                    </span>
+                  </span>
+                  <span class="hidden text-meta text-muted sm:block">
+                    {{ formatMtime(backup.mtime) }}
+                  </span>
+                  <div class="flex flex-wrap items-center gap-x-2 sm:justify-end">
+                    <button
+                      type="button"
+                      class="min-h-11 px-1 text-meta text-fg2 transition-colors hover:text-accent hover:underline disabled:opacity-50"
+                      :disabled="restoreBusy || verifyBusy === backup.name || deletingBackup === backup.name"
+                      @click="startVerify(backup)"
+                    >
+                      {{ verifyBusy === backup.name ? t("common.loading") : t("settings.backupVerify") }}
+                    </button>
+                    <button
+                      type="button"
+                      class="min-h-11 px-1 text-meta text-accent transition-colors hover:underline disabled:opacity-50"
+                      :disabled="restoreBusy || deletingBackup === backup.name"
+                      @click="openRestore(backup)"
+                    >
+                      {{ t("trash.restore") }}
+                    </button>
+                    <button
+                      type="button"
+                      class="min-h-11 px-1 text-meta text-danger transition-colors hover:underline disabled:opacity-50"
+                      :disabled="restoreBusy || deletingBackup === backup.name || verifyBusy === backup.name"
+                      @click="deleteBackup(backup)"
+                    >
+                      {{ deletingBackup === backup.name ? t("common.loading") : t("settings.backupDelete") }}
+                    </button>
+                  </div>
+                </div>
+                <form
+                  v-if="verifyTarget === backup.name"
+                  class="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center"
+                  @submit.prevent="confirmVerify"
+                >
+                  <input
+                    :id="`settings-backup-verify-${backup.name}`"
+                    v-model="verifyPassphrase"
+                    type="password"
+                    autocomplete="new-password"
+                    class="input h-11 min-w-0 flex-1"
+                    :placeholder="t('settings.backupPassphrasePlaceholder')"
+                    :aria-label="t('settings.backupPassphrase')"
+                  />
+                  <AppButton
+                    type="submit"
+                    class="min-h-11"
+                    :loading="verifyBusy === backup.name"
+                  >
+                    {{ t("settings.backupVerify") }}
+                  </AppButton>
+                  <button
+                    type="button"
+                    class="min-h-11 px-2 text-meta text-muted transition-colors hover:text-fg"
+                    @click="cancelVerify"
+                  >
+                    {{ t("common.cancel") }}
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card overflow-hidden p-0">
+        <div class="toolbar">
+          <div class="flex min-w-0 items-center gap-2">
+            <h3 class="toolbar-title">{{ t("settings.backupAutoTitle") }}</h3>
+            <span v-if="backupDirty" class="chip border-warning/40 bg-warning/10 text-warning">{{ t("settings.unsaved") }}</span>
+          </div>
+        </div>
+        <div class="space-y-3 p-3">
+        <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <div>
+            <label class="label" for="settings-backup-interval">
+              {{ t("settings.backupInterval") }}
+            </label>
+            <input
+              id="settings-backup-interval"
+              v-model.number="plain.backup_interval_hours"
+              type="number"
+              min="0"
+              class="input"
+            />
+          </div>
+          <div>
+            <label class="label" for="settings-backup-keep">{{ t("settings.backupKeep") }}</label>
+            <input
+              id="settings-backup-keep"
+              v-model.number="plain.backup_keep"
+              type="number"
+              min="1"
+              class="input"
+            />
+          </div>
+          <div>
+            <label class="label" for="settings-job-retention">{{ t("settings.jobRetention") }}</label>
+            <input
+              id="settings-job-retention"
+              v-model.number="plain.job_retention_days"
+              type="number"
+              min="0"
+              class="input"
+            />
+            <p class="mt-1 text-meta text-muted">{{ t("settings.jobRetentionHint") }}</p>
+          </div>
+          <div>
+            <label class="label flex flex-wrap items-baseline justify-between gap-2" for="settings-backup-auto-passphrase">
+              <span>{{ t("settings.backupAutoPassphrase") }}</span>
+              <span class="font-normal text-muted">{{ t("settings.current") }}: {{ masked.backup_passphrase || t("common.unset") }}</span>
+            </label>
+            <input
+              id="settings-backup-auto-passphrase"
+              v-model="backupAutoPassphrase"
+              type="password"
+              autocomplete="new-password"
+              class="input"
+              :placeholder="t('settings.backupAutoPassphrasePlaceholder')"
+            />
+            <p class="mt-1 text-meta text-muted">{{ t("settings.backupAutoPassphraseHint") }}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <AppButton variant="primary" :disabled="savingBackupSettings || !backupDirty" :loading="savingBackupSettings" @click="saveBackupSettings">
+            {{ savingBackupSettings ? t("common.saving") : t("settings.save") }}
+          </AppButton>
+          <button v-if="backupDirty" type="button" class="text-meta text-muted transition-colors hover:text-fg" @click="resetBackup">
+            {{ t("settings.discard") }}
+          </button>
+        </div>
+        </div>
+      </div>
+
     </section>
 
     <section
@@ -3409,6 +3410,23 @@ onMounted(() => {
             </dd>
           </div>
         </dl>
+        <div
+          v-if="about"
+          class="flex flex-wrap gap-x-4 gap-y-1 border-t border-line/70 pt-2 text-meta"
+        >
+          <a
+            href="/legal/LICENSE"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-accent underline decoration-accent/40 underline-offset-2"
+          >{{ t("settings.licenseFull") }}</a>
+          <a
+            href="/legal/THIRD_PARTY_NOTICES.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-accent underline decoration-accent/40 underline-offset-2"
+          >{{ t("settings.thirdPartyNotices") }}</a>
+        </div>
       </div>
 
       <div class="card space-y-2">
@@ -3486,6 +3504,23 @@ onMounted(() => {
   .settings-tab {
     width: 100%;
     padding: 0.6rem 0.85rem;
+  }
+}
+
+.backup-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 639.98px) {
+  .backup-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.1rem;
   }
 }
 </style>

@@ -44,23 +44,18 @@
   - button "Bulk"
   - separator "03/01/2024"
   - article:
-    - text: Noah Personal Log
-    - button "Details / Organize"
-    - button "Message actions"
-    - text: Another fixed line.
-    - time: 09:01 AM
-  - article:
-    - text: Mina Personal Log
-    - button "Details / Organize"
-    - button "Message actions"
-    - text: Stable secondary source.
-    - time: 09:00 AM
-  - article:
     - text: Avery Visual Lab
     - button "Details / Organize"
     - button "Message actions"
-    - text: A compact second line for layout regression.
-    - time: 10:03 AM
+    - button "View larger image"
+    - text: A deterministic visual baseline message.
+    - time: 10:00 AM
+  - article:
+    - text: Mina Visual Lab
+    - button "Details / Organize"
+    - button "Message actions"
+    - text: Searchable baseline note with a stable message body.
+    - time: 10:01 AM
   - article:
     - text: Noah Visual Lab Forwarded from Archive Guild
     - button "Details / Organize"
@@ -69,15 +64,20 @@
     - text: Release checklist and archive notes.
     - time: 10:02 AM
   - article:
-    - text: Mina Visual Lab
-    - button "Details / Organize"
-    - button "Message actions"
-    - text: Searchable baseline note with a stable message body.
-    - time: 10:01 AM
-  - article:
     - text: Avery Visual Lab
     - button "Details / Organize"
     - button "Message actions"
-    - button "View larger image"
-    - text: A deterministic visual baseline message.
-    - time: 10:00 AM
+    - text: A compact second line for layout regression.
+    - time: 10:03 AM
+  - article:
+    - text: Mina Personal Log
+    - button "Details / Organize"
+    - button "Message actions"
+    - text: Stable secondary source.
+    - time: 09:00 AM
+  - article:
+    - text: Noah Personal Log
+    - button "Details / Organize"
+    - button "Message actions"
+    - text: Another fixed line.
+    - time: 09:01 AM

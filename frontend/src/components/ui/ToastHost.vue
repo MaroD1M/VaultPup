@@ -6,7 +6,7 @@ const toasts = useToasts();
 
 <template>
   <div
-    class="pointer-events-none fixed inset-x-0 bottom-20 z-[80] flex flex-col items-center gap-2 px-4 sm:bottom-6"
+    class="keyboard-lift pointer-events-none fixed inset-x-0 bottom-20 z-[80] flex flex-col items-center gap-2 px-4 sm:bottom-6"
     aria-live="polite"
     aria-atomic="false"
   >

@@ -507,7 +507,7 @@ onBeforeUnmount(() => {
         :class="
           isEmbedded
             ? 'h-full w-full'
-            : 'fixed inset-0 z-50 items-center justify-center bg-black/55 p-3 backdrop-blur-sm sm:p-6'
+            : 'viewport-height safe-overlay fixed inset-0 z-50 items-center justify-center bg-black/55 backdrop-blur-sm'
         "
         @click.self="onBackdrop"
       >
@@ -523,7 +523,7 @@ onBeforeUnmount(() => {
             ? 'h-full max-h-none max-w-none rounded-none border-0 shadow-none'
             : isInspector
               ? 'h-full max-h-none max-w-none rounded-none border-0 shadow-none'
-              : 'max-h-[90vh] max-w-2xl rounded-3xl border border-line/60 shadow-depth-overlay'
+              : 'max-h-full max-w-2xl rounded-3xl border border-line/60 shadow-depth-overlay'
         "
       >
         <header

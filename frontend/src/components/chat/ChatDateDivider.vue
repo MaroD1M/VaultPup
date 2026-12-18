@@ -1,10 +1,11 @@
 <script setup lang="ts">
-defineProps<{ label: string }>();
+withDefaults(defineProps<{ label: string; sticky?: boolean }>(), { sticky: true });
 </script>
 
 <template>
   <div
-    class="sticky top-2 z-10 flex select-none justify-center py-2"
+    class="z-10 flex select-none justify-center py-2"
+    :class="{ 'sticky top-2': sticky }"
     role="separator"
     :aria-label="label"
   >

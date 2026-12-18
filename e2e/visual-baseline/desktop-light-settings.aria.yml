@@ -35,7 +35,8 @@
     - tab "General" [selected]
     - tab "Telegram"
     - tab "Media"
-    - tab "Storage & backup"
+    - tab "Storage"
+    - tab "Backup"
     - tab "About"
   - tabpanel "General":
     - heading "General" [level=3]

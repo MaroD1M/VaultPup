@@ -143,7 +143,7 @@ watch(token, load, { immediate: true });
 </script>
 
 <template>
-  <div class="relative isolate min-h-screen overflow-hidden bg-bg text-fg">
+  <div class="safe-frame relative isolate min-h-full overflow-hidden bg-bg text-fg">
     <div class="auth-atmosphere" aria-hidden="true"></div>
 
     <header class="share-header relative z-10 border-b border-line/50">

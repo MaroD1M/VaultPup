@@ -376,7 +376,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .undo-toast {
   bottom: calc(
-    56px + env(safe-area-inset-bottom) + var(--bulk-dock-height, 0px) + 8px
+    56px + var(--safe-bottom) + var(--bulk-dock-height, 0px) + 8px
   );
 }
 @media (min-width: 768px) {
@@ -394,12 +394,12 @@ onBeforeUnmount(() => {
     position: fixed;
     left: 0;
     right: 0;
-    bottom: calc(56px + env(safe-area-inset-bottom));
+    bottom: calc(56px + var(--safe-bottom));
     z-index: 30;
     display: flex;
     flex-direction: column;
-    max-height: calc(100vh - 56px - env(safe-area-inset-bottom));
-    max-height: calc(100dvh - 56px - env(safe-area-inset-bottom));
+    max-height: calc(100vh - 56px - var(--safe-bottom));
+    max-height: calc(100dvh - 56px - var(--safe-bottom));
     overflow: hidden;
     box-shadow: 0 -12px 32px -24px rgb(var(--color-shadow) / 0.5);
   }

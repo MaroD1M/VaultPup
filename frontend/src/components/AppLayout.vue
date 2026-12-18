@@ -14,6 +14,8 @@ import AppIcon from "./ui/AppIcon.vue";
 import IconButton from "./ui/IconButton.vue";
 import { MobileNavKey } from "../lib/mobile-nav";
 import { lockBodyScroll } from "../lib/scroll-lock";
+import { loadSourceChats } from "../lib/chats";
+import { useViewportMetrics } from "../lib/viewport";
 import CommandPalette from "./CommandPalette.vue";
 import PwaInstallPrompt from "./PwaInstallPrompt.vue";
 import PwaUpdatePrompt from "./PwaUpdatePrompt.vue";
@@ -29,6 +31,7 @@ const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
 const { resolved: resolvedTheme, setTheme } = useTheme();
+const { keyboardOpen } = useViewportMetrics();
 initAppearance();
 
 const mobileOpen = ref(false);
@@ -318,6 +321,7 @@ function onSwipePointerCancel() {
 
 onMounted(() => {
   void loadRemoteAppearance();
+  void loadSourceChats();
   window.addEventListener("keydown", onGlobalKeydown);
   window.addEventListener("vaultpup-auth-expired", onAuthExpired);
   window.addEventListener("pointerdown", onSwipePointerDown, { passive: true });
@@ -375,7 +379,7 @@ function onAuthExpired() {
 </script>
 
 <template>
-  <div class="flex h-full flex-col bg-bg md:flex-row">
+  <div class="app-shell flex h-full flex-col bg-bg md:flex-row">
     <a
       href="#main-content"
       class="sr-only left-2 top-2 z-toast rounded-lg bg-panel px-3 py-2 text-body text-fg shadow-lg focus:not-sr-only focus:fixed"
@@ -410,7 +414,7 @@ function onAuthExpired() {
           id="mobile-nav"
           ref="mobilePanel"
           tabindex="-1"
-          class="drawer-panel relative flex h-full w-72 max-w-[86vw] flex-col border-r border-line bg-panel pb-safe shadow-2xl outline-none"
+          class="drawer-panel safe-top safe-right safe-bottom safe-left relative flex h-full w-72 max-w-[86vw] flex-col border-r border-line bg-panel shadow-2xl outline-none"
           role="dialog"
           aria-modal="true"
           :aria-label="t('nav.menu')"
@@ -453,6 +457,7 @@ function onAuthExpired() {
     <PwaUpdatePrompt />
 
     <nav
+      v-if="!keyboardOpen"
       class="grid shrink-0 grid-cols-4 border-t border-line/60 bg-panel/90 pb-safe backdrop-blur-xl md:hidden"
       :aria-label="t('nav.primary')"
     >
@@ -479,6 +484,18 @@ function onAuthExpired() {
 </template>
 
 <style scoped>
+.app-shell {
+  padding-top: var(--safe-top);
+  padding-right: var(--safe-right);
+  padding-left: var(--safe-left);
+}
+
+@media (min-width: 768px) {
+  .app-shell {
+    padding-bottom: var(--safe-bottom);
+  }
+}
+
 .page-enter-active {
   transition:
     opacity 150ms ease-out,

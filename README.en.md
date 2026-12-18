@@ -110,7 +110,7 @@ First start:
 Pin a version and data directory:
 
 ```bash
-VAULTPUP_IMAGE=ghcr.io/marod1m/vaultpup:0.1.0 \
+VAULTPUP_IMAGE=ghcr.io/marod1m/vaultpup:0.1.1 \
 VAULTPUP_DATA_DIR_HOST=./data \
 docker compose -f docker-compose.nas.yml up -d
 ```
@@ -123,4 +123,4 @@ docker compose -f docker-compose.nas.yml up -d
 
 ## 📄 License
 
-[MIT](LICENSE) © VaultPup contributors · Only archive content you have the right to save.
+[MIT](LICENSE) © VaultPup contributors · See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for bundled components and fonts · Only archive content you have the right to save.

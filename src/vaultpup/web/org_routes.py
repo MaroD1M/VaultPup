@@ -176,6 +176,9 @@ def delete_message(message_id: int, user: str = Depends(require_user)) -> dict:
     pending_mod.audit(
         "message.trash", actor=user, target=f"message:{message_id}", detail="soft_delete"
     )
+    from vaultpup.web.ws import notify_all
+
+    notify_all({"type": "chats-changed"})
     return {"ok": True, "soft_deleted": True}
 
 
@@ -186,6 +189,9 @@ def restore_message(message_id: int, user: str = Depends(require_user)) -> dict:
     if not _restore(message_id):
         raise HTTPException(status_code=404, detail="回收站消息不存在")
     pending_mod.audit("message.restore", actor=user, target=f"message:{message_id}")
+    from vaultpup.web.ws import notify_all
+
+    notify_all({"type": "chats-changed"})
     return {"ok": True}
 
 
@@ -212,6 +218,9 @@ def purge_message(message_id: int, user: str = Depends(require_user)) -> dict:
         target=f"message:{message_id}",
         detail=f"files={removed} shares={result['share_links']}",
     )
+    from vaultpup.web.ws import notify_all
+
+    notify_all({"type": "chats-changed"})
     return {"ok": True, "deleted_files": removed, "share_links": result["share_links"]}
 
 

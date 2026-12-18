@@ -46,7 +46,8 @@ COPY --from=botapi /usr/local/bin/telegram-bot-api /usr/local/bin/telegram-bot-a
 WORKDIR /app
 
 # 后端依赖：使用 CI 测试通过的锁定版本，保证镜像可重现
-COPY pyproject.toml README.md requirements.lock ./
+COPY pyproject.toml README.md LICENSE THIRD_PARTY_NOTICES.md requirements.lock ./
+COPY licenses ./licenses
 COPY src ./src
 RUN pip install --upgrade pip \
     && pip install -r requirements.lock \

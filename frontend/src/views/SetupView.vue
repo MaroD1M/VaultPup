@@ -43,7 +43,7 @@ async function submit() {
 </script>
 
 <template>
-  <div class="relative isolate grid min-h-full place-items-center overflow-hidden bg-bg p-5 sm:p-6">
+  <div class="safe-frame relative isolate grid min-h-full place-items-center overflow-hidden bg-bg">
     <div class="auth-atmosphere" aria-hidden="true"></div>
 
     <div class="relative z-10 w-full max-w-xl">

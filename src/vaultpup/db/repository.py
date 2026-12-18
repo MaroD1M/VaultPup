@@ -5,12 +5,13 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import String, and_, case, cast, func, select
 from sqlalchemy.orm import selectinload
 
 from vaultpup.db.models import (
     Account,
     Chat,
+    ConversationPref,
     LocalAttachment,
     LocalReply,
     Media,
@@ -122,11 +123,16 @@ def archive_stats() -> dict[str, int]:
     return {"messages": int(messages), "sources": int(sources), "media": int(media), "trash": int(trash)}
 
 
-def list_source_chats(limit: int = 100) -> list[dict]:
-    """按来源 tg_chat_id 聚合消息；聊天标题来自 chats 表（缺失时回退 ID）。
+def _pref_fields(pref: dict | None) -> dict:
+    return {
+        "pinned": bool(pref and pref.get("pinned")),
+        "pinned_at": pref.get("pinned_at") if pref else None,
+        "sort_order": pref.get("sort_order") if pref else None,
+    }
 
-    通过窗口函数一次性取出每个来源的最新消息摘要，避免逐条查询造成 N+1。
-    """
+
+def list_source_chats(limit: int = 100) -> list[dict]:
+    """按来源聚合消息，并在数据库侧应用置顶/手动排序与分页。"""
     latest = (
         select(
             Message.tg_chat_id.label("tg_chat_id"),
@@ -144,6 +150,28 @@ def list_source_chats(limit: int = 100) -> list[dict]:
         .where(Message.is_deleted.is_(False))
         .subquery()
     )
+    pinned_flag = case((ConversationPref.pinned_at.is_not(None), 0), else_=1)
+    null_order_flag = case((ConversationPref.sort_order.is_(None), 0), else_=1)
+    pinned_time = case(
+        (
+            and_(
+                ConversationPref.pinned_at.is_not(None),
+                ConversationPref.sort_order.is_(None),
+            ),
+            ConversationPref.pinned_at,
+        ),
+        else_=None,
+    ).desc()
+    normal_activity = case(
+        (
+            and_(
+                ConversationPref.pinned_at.is_(None),
+                ConversationPref.sort_order.is_(None),
+            ),
+            func.max(Message.date),
+        ),
+        else_=None,
+    ).desc()
     with session_scope() as db:
         rows = db.execute(
             select(
@@ -157,6 +185,8 @@ def list_source_chats(limit: int = 100) -> list[dict]:
                 latest.c.last_caption,
                 latest.c.last_content_type,
                 latest.c.last_sender_name,
+                ConversationPref.pinned_at,
+                ConversationPref.sort_order,
             )
             .select_from(Message)
             .outerjoin(
@@ -173,6 +203,13 @@ def list_source_chats(limit: int = 100) -> list[dict]:
                     latest.c.row_number == 1,
                 ),
             )
+            .outerjoin(
+                ConversationPref,
+                and_(
+                    ConversationPref.kind == "source",
+                    ConversationPref.ref_id == cast(Message.tg_chat_id, String),
+                ),
+            )
             .where(Message.is_deleted.is_(False))
             .group_by(
                 Message.tg_chat_id,
@@ -183,9 +220,19 @@ def list_source_chats(limit: int = 100) -> list[dict]:
                 latest.c.last_caption,
                 latest.c.last_content_type,
                 latest.c.last_sender_name,
+                ConversationPref.pinned_at,
+                ConversationPref.sort_order,
             )
-            .order_by(func.max(Message.date).desc())
-            .limit(limit)
+            .order_by(
+                pinned_flag.asc(),
+                null_order_flag.asc(),
+                pinned_time,
+                normal_activity,
+                ConversationPref.sort_order.asc(),
+                func.max(Message.date).desc(),
+                Message.tg_chat_id.desc(),
+            )
+            .limit(max(1, limit))
         ).all()
     out: list[dict] = []
     for (
@@ -199,6 +246,8 @@ def list_source_chats(limit: int = 100) -> list[dict]:
         last_caption,
         last_content_type,
         last_sender_name,
+        pinned_at,
+        sort_order,
     ) in rows:
         out.append(
             {
@@ -212,10 +261,12 @@ def list_source_chats(limit: int = 100) -> list[dict]:
                 "type": chat_type or "unknown",
                 "title": title or f"Chat {chat_id}",
                 "username": username,
+                "pinned": pinned_at is not None,
+                "pinned_at": pinned_at.isoformat() if pinned_at is not None else None,
+                "sort_order": float(sort_order) if sort_order is not None else None,
             }
         )
     return out
-
 
 def mark_media_downloading(media_id: int) -> None:
     with session_scope() as db:

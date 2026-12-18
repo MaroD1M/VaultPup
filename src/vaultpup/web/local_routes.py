@@ -434,7 +434,12 @@ def _thread_message_dict(row: LocalThreadMessage) -> dict:
     }
 
 
-def _thread_dict(row: LocalThread, message_count: int = 0, last_message_at=None) -> dict:
+def _thread_dict(
+    row: LocalThread,
+    message_count: int = 0,
+    last_message_at=None,
+    pref: dict[str, Any] | None = None,
+) -> dict:
     return {
         "id": row.id,
         "title": row.title,
@@ -442,11 +447,17 @@ def _thread_dict(row: LocalThread, message_count: int = 0, last_message_at=None)
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
         "message_count": message_count,
         "last_message_at": last_message_at.isoformat() if last_message_at else None,
+        "pinned": bool(pref and pref.get("pinned")),
+        "pinned_at": pref.get("pinned_at") if pref else None,
+        "sort_order": pref.get("sort_order") if pref else None,
     }
 
 
 @router.get("/local-threads")
 def list_local_threads() -> dict:
+    from vaultpup.db.conversation_repo import pref_map, sort_conversations
+
+    prefs = pref_map("local")
     with session_scope() as db:
         rows = db.execute(
             select(
@@ -458,11 +469,11 @@ def list_local_threads() -> dict:
             .group_by(LocalThread.id)
             .order_by(LocalThread.updated_at.desc(), LocalThread.id.desc())
         ).all()
-        return {
-            "items": [
-                _thread_dict(thread, int(count or 0), last_at) for thread, count, last_at in rows
-            ]
-        }
+        items = [
+            _thread_dict(thread, int(count or 0), last_at, prefs.get(str(thread.id)))
+            for thread, count, last_at in rows
+        ]
+    return {"items": sort_conversations(items, prefs, kind="local", activity_field="last_message_at")}
 
 
 @router.post("/local-threads")
@@ -489,7 +500,9 @@ def update_local_thread(thread_id: int, body: dict, user: str = Depends(require_
         thread.title = title
         thread.updated_at = utcnow()
         db.flush()
-        result = _thread_dict(thread)
+        from vaultpup.db.conversation_repo import get_pref
+
+        result = _thread_dict(thread, pref=get_pref(db, "local", thread.id))
     pending_mod.audit("local_thread.update", actor=user, target=f"local_thread:{thread_id}")
     return result
 
@@ -515,6 +528,9 @@ def delete_local_thread(thread_id: int, user: str = Depends(require_user)) -> di
                 )
             )
         db.delete(thread)
+    from vaultpup.db.conversation_repo import remove_pref
+
+    remove_pref("local", thread_id)
     shutil.rmtree(get_settings().data_dir / "local" / "threads" / str(thread_id), ignore_errors=True)
     pending_mod.audit("local_thread.delete", actor=user, target=f"local_thread:{thread_id}")
     return {"ok": True}

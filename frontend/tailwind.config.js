@@ -60,7 +60,7 @@ export default {
         title: ["1.0625rem", { lineHeight: "1.55rem", letterSpacing: "-0.012em" }],
       },
       spacing: {
-        safe: "env(safe-area-inset-bottom)",
+        safe: "var(--safe-bottom)",
         gutter: "1rem",
         "gutter-sm": "0.75rem",
         "gutter-lg": "1.5rem",

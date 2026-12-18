@@ -271,6 +271,12 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.palette-overlay {
+  padding-top: max(12vh, calc(var(--safe-top) + 1rem));
+  padding-right: max(1rem, var(--safe-right));
+  padding-left: max(1rem, var(--safe-left));
+}
+
 .palette-enter-active,
 .palette-leave-active {
   transition: opacity 150ms ease;

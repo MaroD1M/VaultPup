@@ -4,36 +4,24 @@
   - button "Open navigation"
   - heading "Local chats" [level=1]
   - button "New chat"
-  - button "Refresh"
-  - combobox "Local chats":
-    - option "Local notes" [selected]
-  - textbox "Local chats": Local notes
-  - text: 2 messages
-  - searchbox "Search this chat"
-  - button "Delete chat"
+  - button "Chat actions"
+  - button "Local chats": Local notes 2 messages
+  - button "Search this chat"
   - button "Choose File"
   - separator "03/01/2024"
   - text: admin
   - button "Message actions"
-  - button "Reply"
-  - button "Edit"
-  - button "Share message"
-  - button "Delete message": ×
   - paragraph: A deterministic local conversation message.
   - time: 10:00 AM
   - text: admin
   - button "Message actions"
-  - button "Reply"
-  - button "Edit"
-  - button "Share message"
-  - button "Delete message": ×
   - paragraph: Local reply with attachment.
   - link "note.txt <size> Download":
     - /url: /api/local-thread-attachments/1
   - time: 10:01 AM
   - button "Choose File"
   - button "Add images/files": +
-  - textbox "Write something; Ctrl/Cmd + Enter to send"
+  - textbox "Write something…"
   - button "Send"
 - navigation "Primary navigation":
   - link "Overview":

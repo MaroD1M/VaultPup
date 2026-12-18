@@ -157,6 +157,8 @@ Vite 开发代理当前只覆盖 `/api`、`/healthz`、`/media`。若要验证 W
 ```bash
 make visual                         # 对比 28 个固定场景 + 8 项键盘/可访问性检查
 make visual-update                  # 有意更新基线（e2e/visual-baseline/）
+make docs-screenshots               # 重新生成 README 预览图（docs/screenshots/）
+make hero                           # 重新生成静态/动态横幅
 VAULTPUP_PYTHON=/path/to/python bash scripts/visual-regression.sh
 ```
 

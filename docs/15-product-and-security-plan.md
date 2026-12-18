@@ -47,7 +47,19 @@
 - 敏感字段加密存储；日志脱敏；站内日志与运行诊断不暴露 token/密码。
 - 部署建议仅暴露 8080，HTTPS 终结在反向代理；升级保留 `/data` 挂载。
 
-## 6. 发布自检（0.1.0，2026-12-16）
+## 6. 发布自检
+
+### 0.1.1（2026-12-18，待发布）
+
+- 版本一致：`pyproject.toml`、`src/vaultpup/__init__.py`、`src/vaultpup/web/app.py`、`frontend/package.json`、`frontend/package-lock.json`、`CHANGELOG.md` 与部署示例均为 `0.1.1`。
+- UI 收口：设置拆分「存储」「备份」页签；消息流/来源会话统一正序时间线；来源列表与“全部消息”计数实时同步；移动端长消息/多图折叠与 PWA 安全区/键盘适配；搜索高级筛选与任务概览重构。
+- 许可：`LICENSE` 保持纯 MIT；新增 `THIRD_PARTY_NOTICES.md`、`licenses/`、`frontend/public/legal/` 并纳入镜像与 Python 分发包；README 与设置页「关于」提供入口。
+- 验证：后端 455 项测试、ruff、mypy、前端构建、视觉回归 28 场景 + 8 项键盘/无障碍、E2E smoke 通过；README 预览截图由 `make docs-screenshots` 用合成数据重新生成。
+- 本地预检：无 Docker 环境，以 `ghcr.io/marod1m/vaultpup:0.1.0` 运行时为基础做 OCI 重打包验证本地运行文件；不等同于 Dockerfile 完整构建。
+- 远端：推送 `main` 与 tag `v0.1.1` 后，由 GitHub Actions 执行 CI / E2E / Docker 构建。
+- 边界：真实 Telegram / Local Bot API、群晖导入与 Docker 多架构仍需 `docs/verification-runbook.md` 实机验收。
+
+### 0.1.0（2026-12-16）
 
 - 品牌一致：全站名称统一为 **VaultPup**；包名/CLI/模块为 `vaultpup`，环境变量 `VAULTPUP_*`，Cookie `vaultpup_session` / `vaultpup_csrf`，镜像 `ghcr.io/marod1m/vaultpup`。
 - 资源：Doge Logo、透明 favicon、PWA/maskable 图标、静态 hero 与循环动态 GIF 横幅；README 精简结构与预览。

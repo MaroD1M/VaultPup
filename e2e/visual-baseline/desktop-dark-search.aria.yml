@@ -47,9 +47,8 @@
     - option "All source chats" [selected]
     - option "Visual Lab (4)"
     - option "Personal Log (2)"
-  - button "Save search"
   - button "Advanced filters"
-  - group: Search syntax and operators (click to expand)
+  - button "Save search"
   - button "Open details":
     - paragraph:
       - text: Searchable

@@ -10,6 +10,7 @@ import IconButton from "../components/ui/IconButton.vue";
 import EmptyState from "../components/ui/EmptyState.vue";
 import ErrorState from "../components/ui/ErrorState.vue";
 import ListSkeleton from "../components/ui/ListSkeleton.vue";
+import AppIcon from "../components/ui/AppIcon.vue";
 import { showToast } from "../lib/toast";
 
 interface JobTypeStatView {
@@ -28,7 +29,6 @@ const jobs = ref<JobItem[]>([]);
 const stats = ref<JobStats>({});
 const total = ref(0);
 const nextOffset = ref<number | null>(null);
-const filtersOpen = ref(false);
 const statusFilter = ref("all");
 const typeFilter = ref("all");
 const sortMode = ref<SortMode>("newest");
@@ -103,12 +103,6 @@ const typeStats = computed<JobTypeStatView[]>(() => {
       avg_duration_ms: entry.avg_duration_ms ?? null,
     }))
     .sort((a, b) => a.type.localeCompare(b.type));
-});
-
-const typeOptions = computed(() => {
-  const values = new Set(typeStats.value.map((item) => item.type));
-  for (const job of jobs.value) values.add(job.type);
-  return [...values].sort();
 });
 
 const failedJobs = computed(() => jobs.value.filter((job) => job.status === "failed"));
@@ -271,6 +265,10 @@ function toggleStatus(status: string) {
   statusFilter.value = statusFilter.value === status ? "all" : status;
 }
 
+function toggleType(type: string) {
+  typeFilter.value = typeFilter.value === type ? "all" : type;
+}
+
 function toggleError(id: number) {
   const next = new Set(expandedErrors.value);
   if (next.has(id)) next.delete(id);
@@ -350,92 +348,89 @@ onBeforeUnmount(() => {
     </PageHeader>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6">
-      <button
-        type="button"
-        class="workspace-wide mb-2 flex min-h-[44px] items-center justify-between rounded-lg border border-line bg-panel px-3 text-body md:hidden"
-        :aria-expanded="filtersOpen"
-        @click="filtersOpen = !filtersOpen"
-      >
-        <span>{{ t("jobs.filters") }}</span>
-        <span class="text-meta text-muted">{{ filtersOpen ? t("jobs.hideFilters") : t("jobs.showFilters") }}</span>
-      </button>
       <div
-        class="workspace-wide mb-3 gap-2 sm:grid-cols-2 lg:grid-cols-4 lg:items-end"
-        :class="filtersOpen ? 'grid' : 'hidden md:grid'"
+        v-if="statusItems.length || typeStats.length"
+        class="workspace-wide card mb-3 overflow-hidden !p-0"
+        :aria-label="t('jobs.stats')"
       >
-        <div>
-          <label class="label" for="jobs-status-filter">{{ t("jobs.filterStatus") }}</label>
-          <select
-            id="jobs-status-filter"
-            v-model="statusFilter"
-            class="input min-h-[44px]"
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-line/60 px-3 py-2">
+          <h2 class="text-body font-semibold text-fg">{{ t("jobs.overviewTitle") }}</h2>
+          <span class="chip min-h-0 px-2.5 py-1 text-meta tabular-nums">
+            {{ t("jobs.total", { total }) }}
+          </span>
+          <span v-if="refreshing" class="text-meta text-muted">{{ t("common.loading") }}</span>
+          <div class="ml-auto flex flex-wrap items-center gap-2">
+            <button
+              v-if="hasFilters"
+              type="button"
+              class="px-1 text-meta text-muted transition-colors hover:text-fg hover:underline"
+              @click="clearFilters"
+            >
+              {{ t("jobs.clearFilters") }}
+            </button>
+            <label for="jobs-sort" class="text-meta text-muted">{{ t("jobs.sort") }}</label>
+            <select
+              id="jobs-sort"
+              v-model="sortMode"
+              class="input !min-h-9 !w-auto min-w-[8.5rem] !rounded-full !bg-panel2/50 !py-1 text-meta"
+            >
+              <option v-for="mode in sortOrder" :key="mode" :value="mode">
+                {{ sortLabel(mode) }}
+              </option>
+            </select>
+          </div>
+        </div>
+        <div class="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div v-if="statusItems.length" class="p-3">
+            <p class="section-title mb-2">{{ t("jobs.statusSummary") }}</p>
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                v-for="[status, count] in statusItems"
+                :key="status"
+                type="button"
+                class="inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-2.5 text-meta transition-colors"
+                :class="
+                  statusFilter === status
+                    ? 'border-accent/40 bg-accent/10 text-fg'
+                    : 'border-line/70 bg-panel2/40 text-fg2 hover:border-accent/40 hover:bg-panel2'
+                "
+                :aria-pressed="statusFilter === status"
+                @click="toggleStatus(status)"
+              >
+                <span class="h-1.5 w-1.5 rounded-full bg-current" :class="statusClass(status)" aria-hidden="true"></span>
+                <span>{{ statusLabel(status) }}</span>
+                <span class="font-semibold tabular-nums text-fg">{{ count }}</span>
+              </button>
+            </div>
+          </div>
+          <div
+            v-if="typeStats.length"
+            class="border-t border-line/60 p-3 lg:border-l lg:border-t-0"
           >
-            <option value="all">{{ t("jobs.allStatuses") }}</option>
-            <option v-for="status in statusOrder" :key="status" :value="status">
-              {{ statusLabel(status) }}
-            </option>
-          </select>
+            <p class="section-title mb-2">{{ t("jobs.typeSummary") }}</p>
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                v-for="item in typeStats"
+                :key="item.type"
+                type="button"
+                class="inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-2.5 text-meta transition-colors"
+                :class="
+                  typeFilter === item.type
+                    ? 'border-accent/40 bg-accent/10 text-fg'
+                    : 'border-line/70 bg-panel2/40 text-fg2 hover:border-accent/40 hover:bg-panel2'
+                "
+                :aria-pressed="typeFilter === item.type"
+                @click="toggleType(item.type)"
+              >
+                <span class="font-medium text-fg2">{{ typeLabel(item.type) }}</span>
+                <span class="tabular-nums text-muted">{{ item.count }}</span>
+                <span v-if="item.avg_duration_ms != null" class="text-caption text-muted">
+                  · {{ t("jobs.average", { duration: formatDuration(item.avg_duration_ms) }) }}
+                </span>
+              </button>
+            </div>
+          </div>
         </div>
-        <div>
-          <label class="label" for="jobs-type-filter">{{ t("jobs.filterType") }}</label>
-          <select id="jobs-type-filter" v-model="typeFilter" class="input min-h-[44px]">
-            <option value="all">{{ t("jobs.allTypes") }}</option>
-            <option v-for="type in typeOptions" :key="type" :value="type">
-              {{ typeLabel(type) }}
-            </option>
-          </select>
-        </div>
-        <div>
-          <label class="label" for="jobs-sort">{{ t("jobs.sort") }}</label>
-          <select id="jobs-sort" v-model="sortMode" class="input min-h-[44px]">
-            <option v-for="mode in sortOrder" :key="mode" :value="mode">
-              {{ sortLabel(mode) }}
-            </option>
-          </select>
-        </div>
-        <div class="flex min-h-[44px] items-center gap-2 text-meta text-muted lg:pb-3">
-          <span>{{ t("jobs.total", { total }) }}</span>
-          <span v-if="refreshing">{{ t("common.loading") }}</span>
-        </div>
-      </div>
-
-      <div
-        v-if="statusItems.length"
-        class="workspace-wide mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4"
-        :aria-label="t('jobs.stats')"
-      >
-        <button
-          v-for="[status, count] in statusItems"
-          :key="status"
-          type="button"
-          class="card flex min-h-[44px] items-center justify-between gap-2 p-3 text-left transition-colors hover:bg-panel2/60"
-          :class="statusFilter === status ? 'border-accent/50 bg-accent/10' : ''"
-          :aria-pressed="statusFilter === status"
-          @click="toggleStatus(status)"
-        >
-          <span class="truncate text-meta" :class="statusClass(status)">
-            {{ statusLabel(status) }}
-          </span>
-          <span class="text-body font-semibold tabular-nums text-fg">{{ count }}</span>
-        </button>
-      </div>
-
-      <div
-        v-if="typeStats.length"
-        class="workspace-wide mb-3 flex flex-wrap items-center gap-1"
-        :aria-label="t('jobs.stats')"
-      >
-        <span
-          v-for="item in typeStats"
-          :key="item.type"
-          class="chip min-h-0 px-2 py-0 text-meta"
-        >
-          <span class="text-fg2">{{ typeLabel(item.type) }}</span>
-          <span class="tabular-nums text-muted">{{ item.count }}</span>
-          <span v-if="item.avg_duration_ms != null" class="tabular-nums text-muted">
-            · {{ formatDuration(item.avg_duration_ms) }}
-          </span>
-        </span>
       </div>
 
       <div
@@ -637,7 +632,11 @@ onBeforeUnmount(() => {
             icon="inbox"
             :title="hasFilters ? t('jobs.emptyFiltered') : t('jobs.empty')"
             :hint="hasFilters ? t('jobs.emptyFilteredHint') : ''"
-          />
+          >
+            <AppButton v-if="hasFilters" size="sm" @click="clearFilters">
+              {{ t("jobs.clearFilters") }}
+            </AppButton>
+          </EmptyState>
           <article
             v-for="job in jobs"
             :key="job.id"
@@ -688,6 +687,7 @@ onBeforeUnmount(() => {
                   <AppButton
                     v-if="job.status === 'pending'"
                     size="sm"
+                    class="!min-h-11"
                     :loading="retryingId === job.id"
                     :disabled="retryingId != null || stoppingId != null || batchRetrying"
                     @click="retry(job.id)"
@@ -695,6 +695,7 @@ onBeforeUnmount(() => {
                   <AppButton
                     v-if="job.status === 'pending' || job.status === 'running'"
                     size="sm"
+                    class="!min-h-11"
                     :loading="stoppingId === job.id"
                     :disabled="stoppingId != null || batchRetrying"
                     @click="stopJob(job.id)"
@@ -702,6 +703,7 @@ onBeforeUnmount(() => {
                   <AppButton
                     v-if="job.status === 'failed' || job.status === 'cancelled'"
                     size="sm"
+                    class="!min-h-11"
                     :loading="retryingId === job.id"
                     :disabled="retryingId != null || stoppingId != null || batchRetrying"
                     @click="retry(job.id)"

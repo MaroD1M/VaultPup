@@ -30,7 +30,7 @@ async function submit() {
 </script>
 
 <template>
-  <div class="relative isolate grid min-h-full place-items-center overflow-hidden bg-bg p-5 sm:p-6">
+  <div class="safe-frame relative isolate grid min-h-full place-items-center overflow-hidden bg-bg">
     <div class="auth-atmosphere" aria-hidden="true"></div>
     <div class="absolute right-4 top-4 z-20 flex items-center gap-1 rounded-full border border-line/60 bg-panel/85 p-1 backdrop-blur-xl" role="group" :aria-label="t('nav.language')">
       <button

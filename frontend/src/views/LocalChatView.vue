@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import {
   api,
   type LocalThread,
+  type LocalThreadAttachment,
   type LocalThreadMessage,
 } from "../lib/api";
 import { confirmDialog } from "../lib/confirm";
@@ -20,6 +21,10 @@ import IconButton from "../components/ui/IconButton.vue";
 import EmptyState from "../components/ui/EmptyState.vue";
 import AppIcon from "../components/ui/AppIcon.vue";
 import MessageContextMenu from "../components/chat/MessageContextMenu.vue";
+import ClampedText from "../components/ui/ClampedText.vue";
+import LocalThreadList from "../components/local/LocalThreadList.vue";
+import { useMediaQuery } from "../composables/useMediaQuery";
+import { lockBodyScroll } from "../lib/scroll-lock";
 import { copyTextToClipboard } from "../lib/clipboard";
 import { showToast } from "../lib/toast";
 
@@ -29,6 +34,7 @@ const threads = ref<LocalThread[]>([]);
 const activeThreadId = ref<number | null>(null);
 const messages = ref<LocalThreadMessage[]>([]);
 const loadingThreads = ref(true);
+const creatingThread = ref(false);
 const loadingMessages = ref(false);
 const loadingOlder = ref(false);
 const hasMoreOlder = ref(false);
@@ -44,12 +50,33 @@ const replyTarget = ref<LocalThreadMessage | null>(null);
 const editingId = ref<number | null>(null);
 const editingText = ref("");
 const editingFiles = ref<File[]>([]);
+const expandedMessageIds = ref<Set<number>>(new Set());
+const expandedMediaIds = ref<Set<number>>(new Set());
 const editFileInput = ref<HTMLInputElement | null>(null);
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 const fileInput = ref<HTMLInputElement | null>(null);
 const scroller = ref<HTMLElement | null>(null);
 const shareMessage = ref<LocalThreadMessage | null>(null);
 const shareClose = ref<HTMLButtonElement | null>(null);
+const isCompact = useMediaQuery("(max-width: 1023.98px)");
+const composerPlaceholder = computed(() =>
+  isCompact.value ? t("local.placeholderCompact") : t("local.placeholder"),
+);
+const searchOpen = ref(false);
+const searchInput = ref<HTMLInputElement | null>(null);
+const searchToggle = ref<{ focus: () => void } | null>(null);
+const renamingThread = ref(false);
+const threadDrawerOpen = ref(false);
+const threadDrawerPanel = ref<HTMLElement | null>(null);
+const threadPicker = ref<HTMLButtonElement | null>(null);
+let threadDrawerTrigger: HTMLElement | null = null;
+let releaseThreadDrawerScroll: (() => void) | null = null;
+
+const threadMenuOpen = ref(false);
+const threadMenuX = ref(0);
+const threadMenuY = ref(0);
+const threadMenuTrigger = ref<HTMLElement | null>(null);
+const followLatest = ref(true);
 
 type MenuAction = {
   id: string;
@@ -57,6 +84,7 @@ type MenuAction = {
   destructive?: boolean;
   dividerBefore?: boolean;
 };
+
 const messageMenuOpen = ref(false);
 const messageMenuX = ref(0);
 const messageMenuY = ref(0);
@@ -84,9 +112,66 @@ const activeThread = computed(
   () => threads.value.find((item) => item.id === activeThreadId.value) ?? null,
 );
 
+const threadMenuItems = computed<MenuAction[]>(() => {
+  if (!activeThread.value) return [];
+  return [
+    { id: "rename", label: t("local.renameThread") },
+    { id: "refresh", label: t("common.refresh") },
+    {
+      id: "delete",
+      label: t("local.deleteThread"),
+      destructive: true,
+      dividerBefore: true,
+    },
+  ];
+});
+
 watch(activeThread, (thread) => {
+  const editingDesktopTitle = document.activeElement?.id === "local-thread-title";
+  if (renamingThread.value || editingDesktopTitle) return;
   titleDraft.value = thread?.title ?? "";
 }, { immediate: true });
+
+let prefSocket: WebSocket | null = null;
+let prefClosed = false;
+let prefReconnectTimer: number | undefined;
+let prefRefreshTimer: number | undefined;
+
+function scheduleThreadListRefresh() {
+  if (prefRefreshTimer) window.clearTimeout(prefRefreshTimer);
+  prefRefreshTimer = window.setTimeout(() => {
+    prefRefreshTimer = undefined;
+    void loadThreads();
+  }, 160);
+}
+
+function connectPrefEvents() {
+  if (prefClosed || typeof WebSocket === "undefined") return;
+  if (prefSocket) {
+    prefSocket.onclose = null;
+    prefSocket.onmessage = null;
+    prefSocket.close();
+  }
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  prefSocket = new WebSocket(`${proto}://${location.host}/ws`);
+  prefSocket.onmessage = (event) => {
+    try {
+      const data = JSON.parse(event.data);
+      if (data.type === "conversation-prefs" && data.kind === "local") {
+        scheduleThreadListRefresh();
+      }
+    } catch {
+      /* ignore malformed frames */
+    }
+  };
+  prefSocket.onclose = (event) => {
+    if (prefClosed || event.code === 4401 || event.code === 4403) return;
+    if (prefReconnectTimer) window.clearTimeout(prefReconnectTimer);
+    prefReconnectTimer = window.setTimeout(() => {
+      if (!prefClosed) connectPrefEvents();
+    }, 2000);
+  };
+}
 
 function formatSize(bytes: number | null | undefined): string {
   if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return "";
@@ -103,6 +188,43 @@ function formatSize(bytes: number | null | undefined): string {
 
 function isImage(mime: string | null): boolean {
   return Boolean(mime?.startsWith("image/"));
+}
+
+function imageAttachments(message: LocalThreadMessage): LocalThreadAttachment[] {
+  return (message.attachments ?? []).filter((attachment) => isImage(attachment.mime));
+}
+
+function hasCollapsibleImages(message: LocalThreadMessage): boolean {
+  return imageAttachments(message).length > 1;
+}
+
+function isMediaExpanded(messageId: number): boolean {
+  return expandedMediaIds.value.has(messageId);
+}
+
+function isAttachmentVisible(message: LocalThreadMessage, attachment: LocalThreadAttachment): boolean {
+  if (!isImage(attachment.mime)) return true;
+  const images = imageAttachments(message);
+  if (images.length <= 1 || isMediaExpanded(message.id)) return true;
+  return images[0].id === attachment.id;
+}
+
+function isFirstImage(message: LocalThreadMessage, attachment: LocalThreadAttachment): boolean {
+  return isImage(attachment.mime) && imageAttachments(message)[0]?.id === attachment.id;
+}
+
+function toggleMessageMedia(messageId: number): void {
+  const next = new Set(expandedMediaIds.value);
+  if (next.has(messageId)) next.delete(messageId);
+  else next.add(messageId);
+  expandedMediaIds.value = next;
+}
+
+function setMessageExpanded(messageId: number, expanded: boolean): void {
+  const next = new Set(expandedMessageIds.value);
+  if (expanded) next.add(messageId);
+  else next.delete(messageId);
+  expandedMessageIds.value = next;
 }
 
 function messageAuthor(message: LocalThreadMessage): string {
@@ -141,11 +263,36 @@ async function loadThreads() {
 let messagesSeq = 0;
 let suppressSearchWatch = false;
 
+function cancelSearchTimer() {
+  if (searchTimer) {
+    clearTimeout(searchTimer);
+    searchTimer = null;
+  }
+}
+
+function scrollToLatest(behavior: ScrollBehavior = "auto") {
+  const container = scroller.value;
+  if (!container || !followLatest.value) return;
+  container.scrollTo({ top: container.scrollHeight, behavior });
+}
+
+function onScrollerScroll() {
+  const container = scroller.value;
+  if (!container) return;
+  followLatest.value =
+    container.scrollHeight - container.scrollTop - container.clientHeight < 72;
+}
+
+function onMessageMediaLoad() {
+  window.requestAnimationFrame(() => scrollToLatest("auto"));
+}
+
 async function loadMessages(threadId: number, keyword = searchQuery.value) {
   const seq = ++messagesSeq;
   loadingMessages.value = true;
   error.value = "";
   olderError.value = "";
+  followLatest.value = !keyword.trim();
   try {
     const result = await api.listLocalThreadMessages(threadId, keyword, null);
     if (seq !== messagesSeq || activeThreadId.value !== threadId) return;
@@ -154,7 +301,7 @@ async function loadMessages(threadId: number, keyword = searchQuery.value) {
     olderCursor.value = result.next_cursor ?? null;
     if (!keyword.trim()) {
       await nextTick();
-      scroller.value?.scrollTo({ top: scroller.value.scrollHeight });
+      scrollToLatest();
     }
   } catch (e) {
     if (seq === messagesSeq && activeThreadId.value === threadId) {
@@ -185,20 +332,35 @@ async function loadOlderMessages() {
     if (container) {
       container.scrollTop = previousTop + (container.scrollHeight - previousHeight);
     }
+    followLatest.value = false;
   } catch (e) {
     if (seq === messagesSeq) {
       olderError.value = (e as Error).message || t("local.loadOlderFailed");
     }
   } finally {
-    if (seq === messagesSeq) loadingOlder.value = false;
+    loadingOlder.value = false;
   }
 }
 
 async function selectThread(id: number) {
   activeThreadId.value = id;
+  threadDrawerOpen.value = false;
+  if (renamingThread.value) {
+    renamingThread.value = false;
+    titleDraft.value = activeThread.value?.title ?? "";
+  }
+  cancelSearchTimer();
+  searchOpen.value = false;
   suppressSearchWatch = true;
   searchQuery.value = "";
   suppressSearchWatch = false;
+  messages.value = [];
+  expandedMessageIds.value = new Set();
+  expandedMediaIds.value = new Set();
+  hasMoreOlder.value = false;
+  olderCursor.value = null;
+  loadingOlder.value = false;
+  followLatest.value = true;
   replyTarget.value = null;
   editingId.value = null;
   olderError.value = "";
@@ -208,8 +370,8 @@ async function selectThread(id: number) {
 watch(
   searchQuery,
   (value) => {
+    cancelSearchTimer();
     if (suppressSearchWatch) return;
-    if (searchTimer) clearTimeout(searchTimer);
     const threadId = activeThreadId.value;
     if (!threadId) return;
     searchTimer = setTimeout(() => {
@@ -220,24 +382,120 @@ watch(
   { flush: "sync" },
 );
 
+watch(threadDrawerOpen, async (open) => {
+  if (open) {
+    if (!releaseThreadDrawerScroll) releaseThreadDrawerScroll = lockBodyScroll();
+    await nextTick();
+    threadDrawerPanel.value?.focus();
+    return;
+  }
+  releaseThreadDrawerScroll?.();
+  releaseThreadDrawerScroll = null;
+  const trigger = threadDrawerTrigger;
+  threadDrawerTrigger = null;
+  if (trigger && isCompact.value) {
+    await nextTick();
+    trigger.focus();
+  }
+});
+
+watch(isCompact, (compact) => {
+  if (compact) {
+    if (searchQuery.value) searchOpen.value = true;
+    return;
+  }
+  threadDrawerOpen.value = false;
+  searchOpen.value = false;
+  if (renamingThread.value) {
+    renamingThread.value = false;
+    titleDraft.value = activeThread.value?.title ?? "";
+  }
+});
+
 onBeforeUnmount(() => {
-  if (searchTimer) clearTimeout(searchTimer);
+  prefClosed = true;
+  cancelSearchTimer();
   clearMessageLongPress();
   window.clearTimeout(suppressMessageClickTimer);
+  window.clearTimeout(prefReconnectTimer);
+  window.clearTimeout(prefRefreshTimer);
+  if (prefSocket) {
+    prefSocket.onclose = null;
+    prefSocket.onmessage = null;
+    prefSocket.close();
+    prefSocket = null;
+  }
+  releaseThreadDrawerScroll?.();
+  releaseThreadDrawerScroll = null;
 });
 
 async function createThread() {
+  if (creatingThread.value) return;
+  creatingThread.value = true;
+  error.value = "";
+  threadDrawerOpen.value = false;
   try {
     const thread = await api.createLocalThread(t("local.defaultTitle"));
+    messagesSeq += 1;
+    loadingMessages.value = false;
+    loadingOlder.value = false;
+    olderError.value = "";
     threads.value.unshift(thread);
     activeThreadId.value = thread.id;
     titleDraft.value = thread.title;
     messages.value = [];
+    expandedMessageIds.value = new Set();
+    expandedMediaIds.value = new Set();
+    hasMoreOlder.value = false;
+    olderCursor.value = null;
+    replyTarget.value = null;
+    editingId.value = null;
+    editingText.value = "";
+    editingFiles.value = [];
+    cancelSearchTimer();
+    searchOpen.value = false;
+    suppressSearchWatch = true;
+    searchQuery.value = "";
+    suppressSearchWatch = false;
     await nextTick();
-    document.getElementById("local-thread-title")?.focus();
+    if (isCompact.value) {
+      await startRenameThread();
+    } else {
+      document.getElementById("local-thread-title")?.focus();
+    }
   } catch (e) {
     error.value = (e as Error).message || t("local.createFailed");
+  } finally {
+    creatingThread.value = false;
   }
+}
+
+async function startRenameThread() {
+  const thread = activeThread.value;
+  if (!thread) return;
+  searchOpen.value = false;
+  cancelSearchTimer();
+  if (searchQuery.value) {
+    suppressSearchWatch = true;
+    searchQuery.value = "";
+    suppressSearchWatch = false;
+    void loadMessages(thread.id, "");
+  }
+  titleDraft.value = thread.title;
+  renamingThread.value = true;
+  await nextTick();
+  document.getElementById("local-thread-rename")?.focus();
+}
+
+async function finishRenameThread(save: boolean) {
+  if (save) {
+    await saveThreadTitle();
+  } else if (activeThread.value) {
+    titleDraft.value = activeThread.value.title;
+  }
+  renamingThread.value = false;
+  await nextTick();
+  threadPicker.value?.focus();
 }
 
 async function saveThreadTitle() {
@@ -248,6 +506,7 @@ async function saveThreadTitle() {
     titleDraft.value = thread.title;
     return;
   }
+  error.value = "";
   try {
     const updated = await api.updateLocalThread(thread.id, title);
     const target = threads.value.find((item) => item.id === thread.id);
@@ -259,19 +518,212 @@ async function saveThreadTitle() {
   }
 }
 
+function isImeEvent(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229;
+}
+
+function onThreadTitleKeydown(event: KeyboardEvent) {
+  if (isImeEvent(event) || event.key !== "Enter") return;
+  event.preventDefault();
+  void saveThreadTitle();
+}
+
+function onRenameKeydown(event: KeyboardEvent) {
+  if (isImeEvent(event)) return;
+  if (event.key === "Enter") {
+    event.preventDefault();
+    void finishRenameThread(true);
+  } else if (event.key === "Escape") {
+    event.preventDefault();
+    void finishRenameThread(false);
+  }
+}
+
+function onComposerKeydown(event: KeyboardEvent) {
+  if (isImeEvent(event)) return;
+  if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+    event.preventDefault();
+    void send();
+  }
+}
+
+function onEditKeydown(event: KeyboardEvent, message: LocalThreadMessage) {
+  if (isImeEvent(event) || !(event.ctrlKey || event.metaKey) || event.key !== "Enter") return;
+  event.preventDefault();
+  void saveEdit(message);
+}
+
+async function toggleSearch() {
+  if (searchOpen.value) {
+    searchOpen.value = false;
+    if (searchQuery.value) searchQuery.value = "";
+    await nextTick();
+    searchToggle.value?.focus();
+    return;
+  }
+  searchOpen.value = true;
+  await nextTick();
+  searchInput.value?.focus();
+}
+
+function openThreadDrawer(event: MouseEvent) {
+  threadDrawerTrigger = event.currentTarget as HTMLElement | null;
+  threadDrawerOpen.value = true;
+}
+
+function closeThreadDrawer() {
+  threadDrawerOpen.value = false;
+}
+
+function threadDrawerFocusables(): HTMLElement[] {
+  if (!threadDrawerPanel.value) return [];
+  return Array.from(
+    threadDrawerPanel.value.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ),
+  ).filter((element) => element.offsetParent !== null);
+}
+
+function onThreadDrawerKeydown(event: KeyboardEvent) {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeThreadDrawer();
+    return;
+  }
+  if (event.key !== "Tab") return;
+  const items = threadDrawerFocusables();
+  if (!items.length) {
+    event.preventDefault();
+    return;
+  }
+  const first = items[0];
+  const last = items[items.length - 1];
+  const active = document.activeElement as HTMLElement | null;
+  if (!active || !threadDrawerPanel.value?.contains(active)) {
+    event.preventDefault();
+    first.focus();
+    return;
+  }
+  if (event.shiftKey && (active === first || active === threadDrawerPanel.value)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+async function refreshThreads() {
+  const previousId = activeThreadId.value;
+  await loadThreads();
+  if (previousId != null && activeThreadId.value === previousId) {
+    cancelSearchTimer();
+    await loadMessages(previousId);
+  }
+}
+
+async function setThreadPinned(id: number, pinned: boolean) {
+  try {
+    await api.setConversationPinned("local", id, pinned);
+    await loadThreads();
+  } catch {
+    showToast(t("conversation.pinFailed"), "error");
+  }
+}
+
+async function saveThreadOrder(ids: number[], pinned: boolean) {
+  try {
+    await api.setConversationOrder("local", ids, pinned);
+  } catch {
+    showToast(t("conversation.orderFailed"), "error");
+  } finally {
+    await loadThreads();
+  }
+}
+
+async function resetThreadOrder() {
+  try {
+    await api.resetConversationOrder("local");
+    await loadThreads();
+  } catch {
+    showToast(t("conversation.orderFailed"), "error");
+  }
+}
+
+async function renameThreadFromList(thread: LocalThread) {
+  if (activeThreadId.value !== thread.id) await selectThread(thread.id);
+  if (isCompact.value) {
+    await startRenameThread();
+    return;
+  }
+  await nextTick();
+  const input = document.getElementById("local-thread-title") as HTMLInputElement | null;
+  input?.focus();
+  input?.select();
+}
+
+function openThreadMenu(event: MouseEvent) {
+  const target = event.currentTarget as HTMLElement | null;
+  if (!target) return;
+  const rect = target.getBoundingClientRect();
+  threadMenuTrigger.value = target;
+  threadMenuX.value = rect.right + 4;
+  threadMenuY.value = rect.bottom + 4;
+  threadMenuOpen.value = true;
+}
+
+function closeThreadMenu(reason: "escape" | "outside" | "select" | "viewport" = "outside") {
+  const trigger = threadMenuTrigger.value;
+  threadMenuOpen.value = false;
+  threadMenuTrigger.value = null;
+  if ((reason === "escape" || reason === "select") && trigger) {
+    void nextTick(() => trigger.focus());
+  }
+}
+
+async function onThreadMenuSelect(id: string) {
+  const thread = activeThread.value;
+  const trigger = threadMenuTrigger.value;
+  if (!thread) return;
+  closeThreadMenu("select");
+  if (id === "rename") {
+    await startRenameThread();
+  } else if (id === "refresh") {
+    await refreshThreads();
+    await nextTick();
+    if (trigger?.isConnected) trigger.focus();
+  } else if (id === "delete") {
+    await removeThread(thread);
+  }
+}
+
 async function removeThread(thread: LocalThread) {
   const ok = await confirmDialog({
     message: t("local.deleteThreadConfirm", { title: thread.title }),
     danger: true,
   });
   if (!ok) return;
+  error.value = "";
   try {
     await api.deleteLocalThread(thread.id);
     threads.value = threads.value.filter((item) => item.id !== thread.id);
     if (activeThreadId.value === thread.id) {
       activeThreadId.value = threads.value[0]?.id ?? null;
       messages.value = [];
-      if (activeThreadId.value) await loadMessages(activeThreadId.value);
+      expandedMessageIds.value = new Set();
+      expandedMediaIds.value = new Set();
+      renamingThread.value = false;
+      if (activeThreadId.value) {
+        await selectThread(activeThreadId.value);
+      } else {
+        cancelSearchTimer();
+        replyTarget.value = null;
+        editingId.value = null;
+        searchOpen.value = false;
+        suppressSearchWatch = true;
+        searchQuery.value = "";
+        suppressSearchWatch = false;
+      }
     }
   } catch (e) {
     error.value = (e as Error).message || t("local.deleteFailed");
@@ -365,7 +817,10 @@ async function send() {
       replyTarget.value?.id ?? null,
     );
     if (activeThreadId.value === threadId) {
-      if (!searchQuery.value.trim()) messages.value.push(message);
+      if (!searchQuery.value.trim()) {
+        followLatest.value = true;
+        messages.value.push(message);
+      }
       text.value = "";
       files.value = [];
       replyTarget.value = null;
@@ -378,7 +833,7 @@ async function send() {
     }
     if (activeThreadId.value === threadId) {
       await nextTick();
-      scroller.value?.scrollTo({ top: scroller.value.scrollHeight, behavior: "smooth" });
+      scrollToLatest("smooth");
     }
   } catch (e) {
     error.value = (e as Error).message || t("local.sendFailed");
@@ -438,6 +893,7 @@ function removeEditFile(index: number) {
 
 async function saveEdit(message: LocalThreadMessage) {
   if (editingId.value !== message.id) return;
+  error.value = "";
   try {
     let updated = await api.updateLocalThreadMessage(message.id, editingText.value);
     if (editingFiles.value.length) {
@@ -445,6 +901,7 @@ async function saveEdit(message: LocalThreadMessage) {
     }
     const index = messages.value.findIndex((item) => item.id === message.id);
     if (index >= 0) messages.value[index] = updated;
+    expandedMessageIds.value = new Set(expandedMessageIds.value).add(message.id);
     cancelEdit();
   } catch (e) {
     error.value = (e as Error).message || t("local.editFailed");
@@ -454,9 +911,22 @@ async function saveEdit(message: LocalThreadMessage) {
 async function removeMessage(message: LocalThreadMessage) {
   const ok = await confirmDialog({ message: t("local.deleteMessageConfirm"), danger: true });
   if (!ok) return;
+  error.value = "";
   try {
     await api.deleteLocalThreadMessage(message.id);
     messages.value = messages.value.filter((item) => item.id !== message.id);
+    if (expandedMessageIds.value.has(message.id)) {
+      const next = new Set(expandedMessageIds.value);
+      next.delete(message.id);
+      expandedMessageIds.value = next;
+    }
+    if (expandedMediaIds.value.has(message.id)) {
+      const next = new Set(expandedMediaIds.value);
+      next.delete(message.id);
+      expandedMediaIds.value = next;
+    }
+    if (replyTarget.value?.id === message.id) replyTarget.value = null;
+    if (editingId.value === message.id) cancelEdit();
     const thread = threads.value.find((item) => item.id === message.thread_id);
     if (thread && thread.message_count > 0) thread.message_count -= 1;
   } catch (e) {
@@ -611,121 +1081,162 @@ function showDay(message: LocalThreadMessage, index: number): boolean {
 onMounted(() => {
   void loadThreads();
   void loadProfile();
+  connectPrefEvents();
 });
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col">
+  <div class="local-shell flex h-full min-h-0 flex-col">
     <PageHeader :title="t('local.title')">
       <template #actions>
-        <AppButton variant="primary" @click="createThread">{{ t("local.new") }}</AppButton>
+        <AppButton
+          variant="primary"
+          class="min-h-11 lg:min-h-control-lg"
+          :loading="creatingThread"
+          :disabled="creatingThread || loadingThreads"
+          @click="createThread"
+        >{{ t("local.new") }}</AppButton>
         <IconButton
           icon="refresh"
+          class="hidden h-10 w-10 lg:inline-grid"
           :label="t('common.refresh')"
           :disabled="loadingThreads"
-          @click="loadThreads"
+          @click="refreshThreads"
+        />
+        <IconButton
+          icon="more"
+          class="h-11 w-11 lg:hidden"
+          :label="t('local.threadActions')"
+          :disabled="!activeThread || loadingThreads"
+          aria-haspopup="menu"
+          :aria-expanded="threadMenuOpen"
+          @click="openThreadMenu"
         />
       </template>
     </PageHeader>
 
     <div class="chat-stage flex min-h-0 flex-1 overflow-hidden">
-      <aside class="hidden w-[300px] shrink-0 flex-col border-r border-line/55 bg-panel/95 backdrop-blur-xl md:flex">
-        <div class="flex-1 overflow-y-auto p-2">
-          <p v-if="loadingThreads" class="px-2 py-3 text-meta text-muted">{{ t("common.loading") }}</p>
-          <EmptyState
-            v-else-if="!threads.length"
-            :title="t('local.emptyThreads')"
-            :hint="t('local.emptyThreadsHint')"
-            class="m-2"
-          />
-          <div
-            v-for="thread in threads"
-            :key="thread.id"
-            class="group relative mb-1 flex w-full items-start gap-2 rounded-xl px-2.5 py-2 transition-colors"
-            :class="thread.id === activeThreadId ? 'bg-panel2/90 text-fg shadow-[inset_0_0_0_1px_rgb(var(--color-line)/0.6)]' : 'text-fg2 hover:bg-panel2/60'"
-          >
-            <span
-              v-if="thread.id === activeThreadId"
-              class="absolute left-0 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-r-full bg-accent"
-              aria-hidden="true"
-            ></span>
-            <button
-              type="button"
-              class="flex min-w-0 flex-1 items-start gap-2.5 text-left"
-              @click="selectThread(thread.id)"
-            >
-              <span class="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-full border border-line/50 bg-accent/10 text-meta font-semibold text-accent">
-                {{ (thread.title || "?").slice(0, 1).toUpperCase() }}
-              </span>
-              <span class="min-w-0 flex-1">
-                <span class="flex items-center justify-between gap-2">
-                  <span class="truncate text-compact font-semibold leading-5">{{ thread.title }}</span>
-                  <span class="shrink-0 text-micro tabular-nums text-muted/80">{{ thread.last_message_at ? formatMessageTime(thread.last_message_at) : "" }}</span>
-                </span>
-                <span class="mt-0.5 block truncate text-meta text-muted">
-                  {{ t("local.messageCount", { count: thread.message_count }) }}
-                </span>
-              </span>
-            </button>
-            <button
-              type="button"
-              class="shrink-0 rounded-full p-1 text-muted opacity-100 transition-opacity hover:bg-danger/10 hover:text-danger md:opacity-0 md:group-hover:opacity-100"
-              :aria-label="t('local.deleteThread')"
-              @click.stop="removeThread(thread)"
-            >×</button>
-          </div>
-        </div>
+      <aside class="hidden w-[300px] shrink-0 flex-col border-r border-line/55 bg-panel/95 backdrop-blur-xl lg:flex">
+        <LocalThreadList
+          :threads="threads"
+          :active-id="activeThreadId"
+          :loading="loadingThreads"
+          allow-delete
+          @select="selectThread"
+          @delete="removeThread"
+          @rename="renameThreadFromList"
+          @pin="setThreadPinned"
+          @reorder="saveThreadOrder"
+          @reset-order="resetThreadOrder"
+        />
       </aside>
 
       <section class="flex min-w-0 flex-1 flex-col">
         <div class="flex min-h-toolbar shrink-0 flex-wrap items-center gap-2 border-b border-line/55 bg-panel/95 px-3 py-2 backdrop-blur-xl sm:px-4">
-          <select
-            v-if="threads.length"
-            class="input !min-h-9 w-full !rounded-full md:hidden"
-            :value="activeThreadId ?? ''"
-            :aria-label="t('local.title')"
-            @change="selectThread(Number(($event.target as HTMLSelectElement).value))"
+          <div
+            v-if="renamingThread && activeThread"
+            class="flex min-w-0 flex-1 items-center gap-1.5 lg:hidden"
           >
-            <option v-for="thread in threads" :key="thread.id" :value="thread.id">{{ thread.title }}</option>
-          </select>
+            <input
+              id="local-thread-rename"
+              v-model="titleDraft"
+              class="input !min-h-11 min-w-0 flex-1 !rounded-full font-semibold"
+              :aria-label="t('local.renameThread')"
+              @keydown="onRenameKeydown"
+            />
+            <AppButton
+              variant="primary"
+              class="!min-h-11 shrink-0"
+              @click="finishRenameThread(true)"
+            >{{ t("common.save") }}</AppButton>
+            <IconButton
+              icon="close"
+              class="h-11 w-11 shrink-0"
+              :label="t('common.cancel')"
+              @click="finishRenameThread(false)"
+            />
+          </div>
+          <button
+            v-else
+            ref="threadPicker"
+            type="button"
+            class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-line/70 bg-panel2/50 px-3 text-left transition-colors hover:bg-panel2 disabled:opacity-60 lg:hidden"
+            :disabled="!threads.length || loadingThreads"
+            :aria-label="t('local.title')"
+            aria-haspopup="dialog"
+            :aria-expanded="threadDrawerOpen"
+            :aria-controls="threadDrawerOpen ? 'local-thread-drawer' : undefined"
+            @click="openThreadDrawer"
+          >
+            <span class="min-w-0 flex-1 truncate text-body font-semibold text-fg">
+              {{ loadingThreads ? t("common.loading") : activeThread ? activeThread.title : t("local.emptyThreads") }}
+            </span>
+            <span
+              v-if="activeThread"
+              class="shrink-0 text-meta tabular-nums text-muted"
+            >{{ t("local.messageCount", { count: activeThread.message_count }) }}</span>
+            <AppIcon name="chevron-down" :size="16" class="shrink-0 text-muted" />
+          </button>
           <input
             v-if="activeThread"
             id="local-thread-title"
             v-model="titleDraft"
-            class="input !min-h-9 min-w-0 max-w-xs flex-1 !border-transparent !bg-transparent font-semibold hover:!border-line/60 focus:!border-accent focus:!bg-surface"
+            class="input hidden !min-h-9 min-w-0 max-w-xs flex-1 !border-transparent !bg-transparent font-semibold hover:!border-line/60 focus:!border-accent focus:!bg-surface lg:block"
             :aria-label="t('local.title')"
             @blur="saveThreadTitle"
-            @keydown.enter.prevent="saveThreadTitle"
+            @keydown="onThreadTitleKeydown"
           />
-          <span v-if="activeThread" class="chip">{{ t("local.messageCount", { count: activeThread.message_count }) }}</span>
+          <span v-if="activeThread" class="chip hidden lg:inline-flex">{{ t("local.messageCount", { count: activeThread.message_count }) }}</span>
           <input
             v-if="activeThread"
+            id="local-search-input"
+            ref="searchInput"
             v-model="searchQuery"
-            class="input !min-h-9 w-full !rounded-full !bg-panel2/50 sm:w-56"
+            :class="searchOpen ? 'block' : 'hidden lg:block'"
+            class="input order-last !min-h-10 w-full basis-full !rounded-full !bg-panel2/50 lg:order-none lg:!min-h-9 lg:w-56 lg:basis-auto"
             type="search"
             :placeholder="t('local.searchPlaceholder')"
             :aria-label="t('local.searchPlaceholder')"
           />
+          <IconButton
+            v-if="activeThread && !renamingThread"
+            ref="searchToggle"
+            icon="search"
+            class="h-11 w-11 shrink-0 lg:hidden"
+            :label="searchOpen ? t('common.close') : t('local.searchPlaceholder')"
+            :aria-expanded="searchOpen"
+            aria-controls="local-search-input"
+            @click="toggleSearch"
+          />
           <AppButton
             v-if="activeThread"
             size="sm"
-            class="ml-auto"
+            class="ml-auto hidden lg:inline-flex"
             @click="removeThread(activeThread)"
           >{{ t("local.deleteThread") }}</AppButton>
         </div>
 
         <p
           v-if="error && !activeThread"
-          class="mx-3 mt-3 rounded-lg bg-danger/10 px-3 py-2 text-meta text-danger"
+          class="mx-3 mt-3 break-words rounded-lg bg-danger/10 px-3 py-2 text-meta text-danger"
           role="alert"
         >{{ error }}</p>
-        <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5">
+        <div
+          ref="scroller"
+          class="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5"
+          @scroll.passive="onScrollerScroll"
+          @load.capture="onMessageMediaLoad"
+        >
+          <p
+            v-if="loadingThreads && !threads.length"
+            class="py-8 text-center text-meta text-muted"
+          >{{ t("common.loading") }}</p>
           <EmptyState
-            v-if="!threads.length"
+            v-else-if="!threads.length"
             :title="t('local.emptyThreads')"
             :hint="t('local.emptyThreadsHint')"
           >
-            <AppButton variant="primary" @click="createThread">{{ t("local.new") }}</AppButton>
+            <AppButton variant="primary" :loading="creatingThread" :disabled="creatingThread || loadingThreads" @click="createThread">{{ t("local.new") }}</AppButton>
           </EmptyState>
           <p v-else-if="loadingMessages" class="text-meta text-muted">{{ t("common.loading") }}</p>
           <EmptyState
@@ -749,7 +1260,11 @@ onMounted(() => {
               {{ olderError }}
             </p>
             <template v-for="(message, index) in messages" :key="message.id">
-              <ChatDateDivider v-if="showDay(message, index)" :label="messageDayLabel(message.created_at)" />
+              <ChatDateDivider
+                v-if="showDay(message, index)"
+                :label="messageDayLabel(message.created_at)"
+                :sticky="false"
+              />
               <div
                 :id="`local-message-${message.id}`"
                 tabindex="0"
@@ -763,18 +1278,31 @@ onMounted(() => {
                 @pointercancel="clearMessageLongPress"
               >
                 <div class="flex min-w-0 max-w-[min(88%,44rem)] flex-col items-end">
-                  <div class="mb-1 flex items-center gap-1.5 rounded-full border border-line/50 bg-panel/90 px-2 py-0.5 text-caption text-muted backdrop-blur-sm">
-                    <span class="max-w-[12rem] truncate font-medium text-fg2">{{ messageAuthor(message) }}</span>
-                    <Avatar
-                      kind="profile"
-                      :id="message.author_user_id ?? profile?.id ?? 0"
-                      :src="messageAvatarUrl(message)"
-                      :name="messageAuthor(message)"
-                      :size="22"
-                    />
+                  <div class="mb-1 flex items-center justify-end gap-1.5">
+                    <div class="flex items-center gap-1.5 rounded-full border border-line/50 bg-panel/90 px-2 py-0.5 text-caption text-muted backdrop-blur-sm">
+                      <span class="max-w-[12rem] truncate font-medium text-fg2">{{ messageAuthor(message) }}</span>
+                      <Avatar
+                        kind="profile"
+                        :id="message.author_user_id ?? profile?.id ?? 0"
+                        :src="messageAvatarUrl(message)"
+                        :name="messageAuthor(message)"
+                        :size="22"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      class="local-touch-more relative h-8 w-8 shrink-0 place-items-center rounded-full border border-line/50 bg-panel/90 text-muted shadow-depth-card backdrop-blur-sm transition-colors hover:bg-panel2 hover:text-fg after:absolute after:-inset-1.5 after:content-['']"
+                      :aria-label="t('chat.messageActions')"
+                      :title="t('chat.messageActions')"
+                      aria-haspopup="menu"
+                      :aria-expanded="messageMenuOpen && messageMenuTarget?.id === message.id"
+                      @click.stop="openMessageMenuFromButton($event, message)"
+                    >
+                      <AppIcon name="more" :size="16" />
+                    </button>
                   </div>
                   <div class="max-w-full rounded-2xl rounded-br-lg border border-accent/30 bg-raised/95 px-3.5 py-2.5 shadow-depth-card backdrop-blur-md">
-                    <div class="mb-1 flex flex-wrap items-center justify-end gap-2 text-caption text-muted opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+                    <div class="local-inline-actions mb-1 flex-wrap items-center justify-end gap-2 text-caption text-muted transition-opacity">
                       <button
                         type="button"
                         class="inline-grid h-6 w-6 place-items-center rounded-full hover:bg-panel2 hover:text-fg"
@@ -784,7 +1312,7 @@ onMounted(() => {
                         :aria-expanded="messageMenuOpen && messageMenuTarget?.id === message.id"
                         @click.stop="openMessageMenuFromButton($event, message)"
                       >
-                        <AppIcon name="menu" :size="14" />
+                        <AppIcon name="more" :size="14" />
                       </button>
                       <button type="button" class="hover:text-accent" :aria-label="t('local.reply')" :title="t('local.reply')" @click="startReply(message)">{{ t("local.reply") }}</button>
                       <button type="button" class="hover:text-accent" :aria-label="t('local.edit')" :title="t('local.edit')" @click="startEdit(message)">{{ t("local.edit") }}</button>
@@ -804,8 +1332,7 @@ onMounted(() => {
                         v-model="editingText"
                         class="input min-h-[64px] w-full resize-y"
                         :aria-label="t('local.edit')"
-                        @keydown.ctrl.enter.prevent="saveEdit(message)"
-                        @keydown.meta.enter.prevent="saveEdit(message)"
+                        @keydown="onEditKeydown($event, message)"
                         @paste="onEditPaste"
                       ></textarea>
                       <div v-if="editingFiles.length" class="flex flex-wrap gap-1.5">
@@ -830,24 +1357,63 @@ onMounted(() => {
                         <AppButton size="sm" variant="primary" :disabled="!editingText.trim() && !message.attachments.length && !editingFiles.length" @click="saveEdit(message)">{{ t("common.save") }}</AppButton>
                       </div>
                     </div>
-                    <p v-else-if="message.text" class="whitespace-pre-wrap break-words text-body">{{ message.text }}</p>
-                    <div v-if="message.attachments.length" class="mt-2 space-y-2">
+                    <ClampedText
+                      v-else-if="message.text"
+                      :text="message.text"
+                      :lines="6"
+                      :query="searchQuery"
+                      :default-expanded="expandedMessageIds.has(message.id)"
+                      @expanded="setMessageExpanded(message.id, $event)"
+                    />
+                    <div
+                      v-if="message.attachments.length"
+                      :id="`local-media-${message.id}`"
+                      class="space-y-2"
+                      :class="message.text || editingId === message.id ? 'mt-2' : ''"
+                    >
                       <template v-for="attachment in message.attachments" :key="attachment.id">
-                        <div v-if="isImage(attachment.mime)" class="relative overflow-hidden rounded-xl border border-line/50">
+                        <div
+                          v-if="isImage(attachment.mime) && isAttachmentVisible(message, attachment)"
+                          class="relative overflow-hidden rounded-xl border border-line/50"
+                        >
                           <MaskedImage
                             :src="attachment.thumb_url || attachment.url"
                             :href="attachment.url"
                             :alt="attachment.file_name || ''"
-                            img-class="max-h-72 w-full object-cover"
+                            :img-class="
+                              hasCollapsibleImages(message) &&
+                              !isMediaExpanded(message.id) &&
+                              isFirstImage(message, attachment)
+                                ? 'local-message-media local-message-media--compact w-full object-cover'
+                                : 'local-message-media w-full object-cover'
+                            "
                           />
                           <a
                             :href="attachment.url"
                             :download="mediaDownloadName({ id: attachment.id, fileName: attachment.file_name, mime: attachment.mime })"
-                            class="absolute right-1.5 top-1.5 z-10 inline-flex min-h-[30px] items-center rounded-full bg-black/60 px-2.5 text-caption text-white"
+                            class="absolute right-2 top-2 z-10 inline-flex min-h-8 items-center rounded-full bg-black/60 px-3 text-caption text-white after:absolute after:-inset-1.5 after:content-['']"
                           >{{ t("local.download") }}</a>
+                          <button
+                            v-if="
+                              isFirstImage(message, attachment) &&
+                              hasCollapsibleImages(message) &&
+                              !isMediaExpanded(message.id)
+                            "
+                            type="button"
+                            class="absolute inset-x-0 bottom-0 z-10 flex min-h-11 items-center justify-between gap-2 bg-gradient-to-t from-black/80 via-black/45 to-transparent px-3 pb-1.5 pt-8 text-left text-caption text-white"
+                            aria-expanded="false"
+                            :aria-controls="`local-media-${message.id}`"
+                            @click.stop="toggleMessageMedia(message.id)"
+                          >
+                            <span class="font-medium">{{ t("local.moreImages", { count: imageAttachments(message).length - 1 }) }}</span>
+                            <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-black/55 px-2.5 py-1">
+                              {{ t("local.expandImages") }}
+                              <AppIcon name="chevron-down" :size="13" />
+                            </span>
+                          </button>
                         </div>
                         <a
-                          v-else
+                          v-else-if="!isImage(attachment.mime)"
                           :href="attachment.url"
                           :download="mediaDownloadName({ id: attachment.id, fileName: attachment.file_name, mime: attachment.mime })"
                           class="flex items-center gap-2 rounded-xl border border-line/50 bg-panel/80 px-2.5 py-2 text-meta transition-colors hover:border-accent/40"
@@ -857,6 +1423,17 @@ onMounted(() => {
                           <span class="shrink-0 text-accent">{{ t("local.download") }}</span>
                         </a>
                       </template>
+                      <button
+                        v-if="hasCollapsibleImages(message) && isMediaExpanded(message.id)"
+                        type="button"
+                        class="inline-flex min-h-11 items-center gap-1 rounded-lg px-1 text-meta font-medium text-accent transition-colors hover:text-fg"
+                        aria-expanded="true"
+                        :aria-controls="`local-media-${message.id}`"
+                        @click.stop="toggleMessageMedia(message.id)"
+                      >
+                        <span>{{ t("local.collapseImages") }}</span>
+                        <AppIcon name="chevron-down" :size="14" class="rotate-180" />
+                      </button>
                     </div>
                     <div class="mt-1 flex items-center justify-end gap-1.5 text-caption text-muted">
                       <span v-if="message.updated_at && message.updated_at !== message.created_at">{{ t("local.edited") }}</span>
@@ -869,7 +1446,7 @@ onMounted(() => {
           </div>
         </div>
 
-        <div v-if="activeThread" class="shrink-0 border-t border-line/55 bg-panel/95 px-3 py-3 backdrop-blur-xl sm:px-5">
+        <div v-if="activeThread" class="local-composer shrink-0 border-t border-line/55 bg-panel/95 px-3 py-2 backdrop-blur-xl sm:px-5 lg:py-3">
           <div class="mx-auto w-full max-w-3xl">
           <div v-if="replyTarget" class="mb-2 flex items-start gap-2 rounded-xl border-l-2 border-accent/60 bg-panel2 px-2.5 py-1.5 text-meta text-muted">
             <span class="line-clamp-2 min-w-0 flex-1 break-words">{{ t("local.replyingTo") }} {{ replyTarget.text || t("local.attachment") }}</span>
@@ -889,24 +1466,23 @@ onMounted(() => {
             <input ref="fileInput" type="file" multiple class="sr-only" @change="pickFiles" />
             <button
               type="button"
-              class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg text-muted transition-colors hover:bg-panel hover:text-fg"
+              class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg text-muted transition-colors hover:bg-panel hover:text-fg lg:h-10 lg:w-10"
               :aria-label="t('local.addFiles')"
               :title="t('local.addFiles')"
               @click="fileInput?.click()"
             >+</button>
             <textarea
               v-model="text"
-              class="min-h-[40px] flex-1 resize-none border-0 bg-transparent px-1 py-2.5 text-body text-fg outline-none placeholder:text-muted/70"
+              class="min-h-[44px] flex-1 resize-none border-0 bg-transparent px-1 py-2.5 text-body text-fg outline-none placeholder:text-muted/70 lg:min-h-[40px]"
               rows="1"
-              :placeholder="t('local.placeholder')"
-              :aria-label="t('local.placeholder')"
-              @keydown.ctrl.enter.prevent="send"
-              @keydown.meta.enter.prevent="send"
+              :placeholder="composerPlaceholder"
+              :aria-label="composerPlaceholder"
+              @keydown="onComposerKeydown"
               @paste="onComposerPaste"
             ></textarea>
-            <AppButton variant="primary" class="!min-h-10 !rounded-full !px-4" :disabled="sending" :loading="sending" @click="send">{{ t("local.send") }}</AppButton>
+            <AppButton variant="primary" class="!min-h-11 !rounded-full !px-4 lg:!min-h-10" :disabled="sending" :loading="sending" @click="send">{{ t("local.send") }}</AppButton>
           </div>
-          <p v-if="error" class="mt-2 text-meta text-danger" role="alert">{{ error }}</p>
+          <p v-if="error" class="mt-2 break-words text-meta text-danger" role="alert">{{ error }}</p>
           </div>
         </div>
       </section>
@@ -922,23 +1498,86 @@ onMounted(() => {
       @close="closeMessageMenu"
     />
 
+    <MessageContextMenu
+      :open="threadMenuOpen"
+      :x="threadMenuX"
+      :y="threadMenuY"
+      :label="t('local.threadActions')"
+      :items="threadMenuItems"
+      @select="onThreadMenuSelect"
+      @close="closeThreadMenu"
+    />
+
+    <Teleport to="body">
+      <Transition name="local-thread-drawer">
+        <div
+          v-if="threadDrawerOpen"
+          class="fixed inset-0 z-modal lg:hidden"
+          role="presentation"
+        >
+          <button
+            type="button"
+            class="absolute inset-0 bg-black/55 backdrop-blur-[1px]"
+            :aria-label="t('common.close')"
+            @click="closeThreadDrawer"
+          />
+          <aside
+            id="local-thread-drawer"
+            ref="threadDrawerPanel"
+            tabindex="-1"
+            class="local-thread-drawer-panel safe-top safe-bottom safe-left relative flex w-80 max-w-[86vw] flex-col border-r border-line bg-panel shadow-2xl outline-none"
+            role="dialog"
+            aria-modal="true"
+            :aria-label="t('local.title')"
+            @keydown="onThreadDrawerKeydown"
+          >
+            <div class="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line px-4">
+              <h2 class="min-w-0 flex-1 truncate text-heading font-semibold text-fg">
+                {{ t("local.title") }}
+              </h2>
+              <IconButton
+                icon="close"
+                class="h-11 w-11 shrink-0"
+                :label="t('common.close')"
+                @click="closeThreadDrawer"
+              />
+            </div>
+            <LocalThreadList
+              :threads="threads"
+              :active-id="activeThreadId"
+              :loading="loadingThreads"
+              @select="selectThread"
+              @rename="renameThreadFromList"
+              @pin="setThreadPinned"
+              @reorder="saveThreadOrder"
+              @reset-order="resetThreadOrder"
+            >
+              <template #empty-action>
+                <AppButton variant="primary" :loading="creatingThread" :disabled="creatingThread || loadingThreads" @click="createThread">{{ t("local.new") }}</AppButton>
+              </template>
+            </LocalThreadList>
+          </aside>
+        </div>
+      </Transition>
+    </Teleport>
+
     <Teleport to="body">
       <div
         v-if="shareMessage"
-        class="fixed inset-0 z-[75] flex items-center justify-center bg-black/55 p-3 backdrop-blur-sm sm:p-6"
+        class="viewport-height safe-overlay fixed inset-0 z-[75] flex items-center justify-center bg-black/55 backdrop-blur-sm"
         role="dialog"
         aria-modal="true"
         :aria-label="t('chat.shareMessage')"
         @click.self="closeShare"
         @keydown="onShareKeydown"
       >
-        <div class="w-full max-w-md rounded-3xl border border-line/60 bg-panel/95 p-4 shadow-depth-overlay backdrop-blur-xl sm:p-5">
+        <div class="max-h-full w-full max-w-md overflow-y-auto overscroll-contain rounded-3xl border border-line/60 bg-panel/95 p-4 shadow-depth-overlay backdrop-blur-xl sm:p-5">
           <header class="flex items-center justify-between gap-2">
             <h2 class="text-title font-semibold">{{ t("chat.shareMessage") }}</h2>
             <button
               ref="shareClose"
               type="button"
-              class="inline-grid h-8 w-8 place-items-center rounded-full text-muted transition-colors hover:bg-panel2 hover:text-fg"
+              class="inline-grid h-11 w-11 place-items-center rounded-full text-muted transition-colors hover:bg-panel2 hover:text-fg lg:h-8 lg:w-8"
               :aria-label="t('common.close')"
               @click="closeShare"
             >✕</button>
@@ -946,7 +1585,7 @@ onMounted(() => {
           <p class="mt-2 line-clamp-2 text-meta text-muted">
             {{ shareMessage.text || t("local.attachment") }}
           </p>
-          <div class="mt-4">
+          <div class="local-share-form mt-4">
             <ShareLinkPanel scope-type="local_message" :scope-id="shareMessage.id" />
           </div>
         </div>
@@ -958,5 +1597,108 @@ onMounted(() => {
 <style scoped>
 .chat-stage {
   background-color: rgb(var(--color-canvas));
+}
+
+.local-touch-more {
+  display: inline-grid;
+}
+
+.local-inline-actions {
+  display: none;
+}
+
+.local-thread-drawer-panel {
+  height: 100%;
+  height: 100dvh;
+  overscroll-behavior: contain;
+}
+
+.local-shell :deep(.local-message-media) {
+  max-height: min(54vh, 22rem);
+}
+
+@supports (height: 100dvh) {
+  .local-shell :deep(.local-message-media) {
+    max-height: min(54dvh, 22rem);
+  }
+}
+
+@media (min-width: 1024px) {
+  .local-shell :deep(.local-message-media) {
+    max-height: 18rem;
+  }
+}
+
+.local-shell :deep(.local-message-media--compact) {
+  max-height: min(34vh, 15rem);
+}
+
+@supports (height: 100dvh) {
+  .local-shell :deep(.local-message-media--compact) {
+    max-height: min(34dvh, 15rem);
+  }
+}
+
+@media (min-width: 1024px) {
+  .local-shell :deep(.local-message-media--compact) {
+    max-height: 15rem;
+  }
+}
+
+.local-thread-drawer-enter-active,
+.local-thread-drawer-leave-active {
+  transition: opacity 150ms ease;
+}
+
+.local-thread-drawer-enter-from,
+.local-thread-drawer-leave-to {
+  opacity: 0;
+}
+
+.local-thread-drawer-enter-active .local-thread-drawer-panel,
+.local-thread-drawer-leave-active .local-thread-drawer-panel {
+  transition: transform 180ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.local-thread-drawer-enter-from .local-thread-drawer-panel,
+.local-thread-drawer-leave-to .local-thread-drawer-panel {
+  transform: translateX(-100%);
+}
+
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  .local-touch-more {
+    display: none;
+  }
+
+  .local-inline-actions {
+    display: flex;
+    opacity: 0;
+  }
+
+  .group:hover .local-inline-actions,
+  .group:focus-within .local-inline-actions {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 1023.98px) and (pointer: coarse) {
+  .local-shell :where(input, textarea, select),
+  .local-share-form :where(input, textarea, select) {
+    font-size: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .local-thread-drawer-enter-active,
+  .local-thread-drawer-leave-active,
+  .local-thread-drawer-enter-active .local-thread-drawer-panel,
+  .local-thread-drawer-leave-active .local-thread-drawer-panel {
+    transition: none;
+  }
+
+  .local-thread-drawer-enter-from .local-thread-drawer-panel,
+  .local-thread-drawer-leave-to .local-thread-drawer-panel {
+    transform: none;
+  }
 }
 </style>

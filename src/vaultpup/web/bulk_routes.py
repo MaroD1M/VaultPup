@@ -92,6 +92,9 @@ def bulk_delete(body: dict, user: str = Depends(require_user)) -> dict:
         "message.bulk.delete", actor=user, target=f"{len(ids)} messages",
         detail=f"soft_deleted={deleted}",
     )
+    from vaultpup.web.ws import notify_all
+
+    notify_all({"type": "chats-changed"})
     return {"ok": True, "deleted": deleted, "deleted_files": 0}
 
 

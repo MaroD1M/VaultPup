@@ -65,7 +65,7 @@ Container Manager 可直接使用预构建镜像。最小 Compose 只需要镜�
 ```yaml
 services:
   vaultpup:
-    image: ghcr.io/marod1m/vaultpup:0.1.0
+    image: ghcr.io/marod1m/vaultpup:0.1.1
     container_name: vaultpup
     restart: unless-stopped
     network_mode: bridge

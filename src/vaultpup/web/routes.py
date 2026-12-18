@@ -21,6 +21,7 @@ from vaultpup.web.auth import require_user
 from vaultpup.web.auth_routes import router as auth_router
 from vaultpup.web.avatar_routes import router as avatar_router
 from vaultpup.web.bulk_routes import router as bulk_router
+from vaultpup.web.conversation_routes import router as conversation_router
 from vaultpup.web.custom_emoji_routes import router as custom_emoji_router
 from vaultpup.web.local_routes import router as local_router
 from vaultpup.web.media_routes import router as media_router
@@ -54,6 +55,7 @@ router.include_router(setup_router)
 router.include_router(settings_router)
 router.include_router(access_router)
 router.include_router(bulk_router)
+router.include_router(conversation_router)
 router.include_router(search_router)
 router.include_router(security_router)
 router.include_router(saved_search_router)

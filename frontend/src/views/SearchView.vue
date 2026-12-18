@@ -562,18 +562,18 @@ onBeforeUnmount(() => window.clearTimeout(timer));
       <div class="flex min-w-0 flex-1 flex-col">
     <div class="border-b border-line/50 bg-panel/70 backdrop-blur-xl">
       <div class="toolbar border-b-0">
-        <div class="workspace-search flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div class="workspace-search flex flex-col gap-2 lg:flex-row lg:items-center">
           <input
             v-model="q"
             type="search"
-            class="input !min-h-11 flex-1 !rounded-full !bg-panel2/50 px-4 text-heading"
+            class="input !min-h-11 min-w-0 flex-1 !rounded-full !bg-panel2/50 px-4 text-heading"
             :placeholder="t('search.placeholder')"
             :aria-label="t('search.placeholder')"
           />
-          <div class="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+          <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center lg:flex-nowrap">
             <select
               v-model="typeFilter"
-              class="input !min-h-10 min-w-0 !rounded-full !bg-panel2/50 sm:w-44"
+              class="input !min-h-10 min-w-0 !rounded-full !bg-panel2/50 sm:w-40"
               :aria-label="t('search.typeLabel')"
             >
               <option v-for="value in typeOptions" :key="value" :value="value">
@@ -592,7 +592,22 @@ onBeforeUnmount(() => window.clearTimeout(timer));
             </select>
             <AppButton
               size="sm"
-              class="col-span-2 shrink-0 sm:col-span-1"
+              class="!min-h-10 justify-center lg:shrink-0"
+              :class="filterOpen || activeFilters.length ? 'border-accent/40 bg-accent/10 text-accent' : ''"
+              :aria-expanded="filterOpen"
+              aria-controls="search-advanced-filters"
+              @click="filterOpen = !filterOpen"
+            >
+              <AppIcon name="filter" :size="14" />
+              {{ filterOpen ? t("search.hideFilters") : t("search.showFilters") }}
+              <span
+                v-if="activeFilters.length"
+                class="rounded-full bg-accent/15 px-1.5 text-caption tabular-nums text-accent"
+              >{{ activeFilters.length }}</span>
+            </AppButton>
+            <AppButton
+              size="sm"
+              class="!min-h-10 justify-center lg:shrink-0"
               :disabled="!q.trim()"
               @click="openNewSavedSearch"
             >
@@ -601,132 +616,138 @@ onBeforeUnmount(() => window.clearTimeout(timer));
           </div>
         </div>
       </div>
-      <div class="workspace-search px-3 pb-2.5 sm:px-4">
-        <div class="flex flex-wrap items-center gap-2 text-meta">
-          <AppButton
-            size="sm"
-            :aria-expanded="filterOpen"
-            @click="filterOpen = !filterOpen"
-          >
-            {{ filterOpen ? t("search.hideFilters") : t("search.showFilters") }}
-            <span v-if="activeFilters.length" class="rounded-full bg-accent/15 px-1.5 text-accent">
-              {{ activeFilters.length }}
-            </span>
-          </AppButton>
-          <button
-            v-if="activeFilters.length"
-            type="button"
-            class="text-muted hover:text-fg hover:underline"
-            @click="clearFilters"
-          >
-            {{ t("search.clearFilters") }}
-          </button>
-        </div>
+
+      <div class="workspace-search px-3 pb-3 sm:px-4">
         <p
           v-if="syntaxWarnings.length"
-          class="mt-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-meta text-warning"
+          class="mb-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-meta text-warning"
           role="status"
         >
           <AppIcon name="alert" :size="13" />
           <span>{{ t("search.syntaxWarning") }}</span>
           <span class="min-w-0 break-words font-mono text-fg2">{{ syntaxWarnings.join(" · ") }}</span>
         </p>
-        <details class="mt-2 text-meta text-muted">
-          <summary class="inline-flex cursor-pointer select-none items-center gap-1 hover:text-fg">
-            <AppIcon name="info" :size="13" />
-            <span>{{ t("search.hint") }}</span>
-          </summary>
-          <div class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 rounded-lg border border-line bg-panel2 p-2 font-mono text-meta text-fg2">
-            <span>from:&lt;sender&gt;</span>
-            <span>type:&lt;text|photo|...&gt;</span>
-            <span>has:media</span>
-            <span>before:YYYY-MM-DD</span>
-            <span>after:YYYY-MM-DD</span>
-            <span>tag:&lt;name|id&gt;</span>
-            <span>folder:&lt;name|id&gt;</span>
-            <span>chat:&lt;id|@username|title&gt;</span>
-            <span class="w-full font-sans text-muted">&quot;quoted value&quot;</span>
-          </div>
-        </details>
-        <TransitionGroup
-          tag="div"
-          name="chip-pop"
-          class="flex flex-wrap items-center gap-1.5"
-          :class="activeFilters.length ? 'mt-2' : ''"
-        >
-          <button
-            v-for="filter in activeFilters"
-            :key="filter.key"
-            type="button"
-            class="chip transition-[color,border-color,background-color] duration-150 hover:border-accent/40 hover:bg-panel hover:text-fg"
-            :aria-label="`${filter.label} · ${t('common.delete')}`"
-            @click="filter.clear()"
+
+        <Transition name="filter-reveal">
+          <section
+            v-if="filterOpen"
+            id="search-advanced-filters"
+            class="rounded-xl border border-line/60 bg-panel2/35 p-3"
+            :aria-label="t('search.filtersPanel')"
           >
-            <span class="max-w-[12rem] truncate">{{ filter.label }}</span>
-            <AppIcon name="close" :size="12" class="opacity-60" />
-          </button>
-        </TransitionGroup>
-        <TransitionGroup
-          v-if="syntaxFilters.length"
-          tag="div"
-          name="chip-pop"
+            <div class="mb-2.5 flex items-center justify-between gap-2">
+              <h2 class="text-meta font-semibold text-fg2">{{ t("search.filtersPanel") }}</h2>
+              <button
+                v-if="activeFilters.length"
+                type="button"
+                class="text-meta text-muted transition-colors hover:text-fg hover:underline"
+                @click="clearFilters"
+              >
+                {{ t("search.clearFilters") }}
+              </button>
+            </div>
+            <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <div>
+                <label class="label" for="search-date-from">{{ t("search.dateFrom") }}</label>
+                <input id="search-date-from" v-model="dateFrom" type="date" class="input" :aria-label="t('search.dateFrom')" />
+              </div>
+              <div>
+                <label class="label" for="search-date-to">{{ t("search.dateTo") }}</label>
+                <input id="search-date-to" v-model="dateTo" type="date" class="input" :aria-label="t('search.dateTo')" />
+              </div>
+              <div>
+                <label class="label" for="search-sender-filter">{{ t("search.sender") }}</label>
+                <input
+                  id="search-sender-filter"
+                  v-model="sender"
+                  class="input"
+                  :placeholder="t('search.senderPlaceholder')"
+                  :aria-label="t('search.sender')"
+                />
+              </div>
+              <div>
+                <label class="label" for="search-tag-filter">{{ t("search.tagFilter") }}</label>
+                <select id="search-tag-filter" v-model="tagId" class="input" :aria-label="t('search.tagFilter')">
+                  <option :value="null">{{ t("search.all") }}</option>
+                  <option v-for="tag in tags" :key="tag.id" :value="tag.id">{{ tag.name }}</option>
+                </select>
+              </div>
+              <div>
+                <label class="label" for="search-folder-filter">{{ t("search.folderFilter") }}</label>
+                <select id="search-folder-filter" v-model="folderId" class="input" :aria-label="t('search.folderFilter')">
+                  <option :value="null">{{ t("search.all") }}</option>
+                  <option v-for="folder in folders" :key="folder.id" :value="folder.id">{{ folder.name }}</option>
+                </select>
+              </div>
+              <div>
+                <label class="label" for="search-media-filter">{{ t("search.mediaFilter") }}</label>
+                <select id="search-media-filter" v-model="hasMedia" class="input" :aria-label="t('search.mediaFilter')">
+                  <option value="">{{ t("search.all") }}</option>
+                  <option value="yes">{{ t("search.withMedia") }}</option>
+                  <option value="no">{{ t("search.withoutMedia") }}</option>
+                </select>
+              </div>
+            </div>
+            <details class="mt-3 border-t border-line/50 pt-2 text-meta text-muted">
+              <summary class="inline-flex cursor-pointer select-none items-center gap-1 hover:text-fg">
+                <AppIcon name="info" :size="13" />
+                <span>{{ t("search.hint") }}</span>
+              </summary>
+              <div class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 rounded-lg border border-line bg-panel2 p-2 font-mono text-meta text-fg2">
+                <span>from:&lt;sender&gt;</span>
+                <span>type:&lt;text|photo|...&gt;</span>
+                <span>has:media</span>
+                <span>before:YYYY-MM-DD</span>
+                <span>after:YYYY-MM-DD</span>
+                <span>tag:&lt;name|id&gt;</span>
+                <span>folder:&lt;name|id&gt;</span>
+                <span>chat:&lt;id|@username|title&gt;</span>
+                <span class="w-full font-sans text-muted">&quot;quoted value&quot;</span>
+              </div>
+            </details>
+          </section>
+        </Transition>
+
+        <div
+          v-if="activeFilters.length || syntaxFilters.length"
           class="mt-2 flex flex-wrap items-center gap-1.5"
         >
+          <TransitionGroup tag="div" name="chip-pop" class="contents">
+            <button
+              v-for="filter in activeFilters"
+              :key="filter.key"
+              type="button"
+              class="chip transition-[color,border-color,background-color] duration-150 hover:border-accent/40 hover:bg-panel hover:text-fg"
+              :aria-label="`${filter.label} · ${t('common.delete')}`"
+              @click="filter.clear()"
+            >
+              <span class="max-w-[12rem] truncate">{{ filter.label }}</span>
+              <AppIcon name="close" :size="12" class="opacity-60" />
+            </button>
+          </TransitionGroup>
+          <TransitionGroup tag="div" name="chip-pop" class="contents">
+            <button
+              v-for="token in syntaxFilters"
+              :key="`${token.start}:${token.raw}`"
+              type="button"
+              class="chip transition-[color,border-color,background-color] duration-150 hover:border-accent/40 hover:bg-panel hover:text-fg"
+              :aria-label="`${token.raw} · ${t('common.delete')}`"
+              @click="removeSyntaxToken(token)"
+            >
+              <span class="max-w-[14rem] truncate font-mono">{{ token.raw }}</span>
+              <AppIcon name="close" :size="12" class="opacity-60" />
+            </button>
+          </TransitionGroup>
           <button
-            v-for="token in syntaxFilters"
-            :key="`${token.start}:${token.raw}`"
+            v-if="activeFilters.length"
             type="button"
-            class="chip transition-[color,border-color,background-color] duration-150 hover:border-accent/40 hover:bg-panel hover:text-fg"
-            :aria-label="`${token.raw} · ${t('common.delete')}`"
-            @click="removeSyntaxToken(token)"
+            class="px-1 text-meta text-muted transition-colors hover:text-fg hover:underline"
+            @click="clearFilters"
           >
-            <span class="max-w-[14rem] truncate font-mono">{{ token.raw }}</span>
-            <AppIcon name="close" :size="12" class="opacity-60" />
+            {{ t("search.clearFilters") }}
           </button>
-        </TransitionGroup>
-        <Transition name="filter-reveal">
-          <div v-if="filterOpen" class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <label class="label">{{ t("search.dateFrom") }}</label>
-              <input v-model="dateFrom" type="date" class="input" :aria-label="t('search.dateFrom')" />
-            </div>
-            <div>
-              <label class="label">{{ t("search.dateTo") }}</label>
-              <input v-model="dateTo" type="date" class="input" :aria-label="t('search.dateTo')" />
-            </div>
-            <div>
-              <label class="label">{{ t("search.sender") }}</label>
-              <input
-                v-model="sender"
-                class="input"
-                :placeholder="t('search.senderPlaceholder')"
-                :aria-label="t('search.sender')"
-              />
-            </div>
-            <div>
-              <label class="label">{{ t("search.tagFilter") }}</label>
-              <select v-model="tagId" class="input" :aria-label="t('search.tagFilter')">
-                <option :value="null">{{ t("search.all") }}</option>
-                <option v-for="tag in tags" :key="tag.id" :value="tag.id">{{ tag.name }}</option>
-              </select>
-            </div>
-            <div>
-              <label class="label">{{ t("search.folderFilter") }}</label>
-              <select v-model="folderId" class="input" :aria-label="t('search.folderFilter')">
-                <option :value="null">{{ t("search.all") }}</option>
-                <option v-for="folder in folders" :key="folder.id" :value="folder.id">{{ folder.name }}</option>
-              </select>
-            </div>
-            <div>
-              <label class="label">{{ t("search.mediaFilter") }}</label>
-              <select v-model="hasMedia" class="input" :aria-label="t('search.mediaFilter')">
-                <option value="">{{ t("search.all") }}</option>
-                <option value="yes">{{ t("search.withMedia") }}</option>
-                <option value="no">{{ t("search.withoutMedia") }}</option>
-              </select>
-            </div>
-          </div>
-        </Transition>
+        </div>
+
         <div v-if="searches.length || savedLoading" class="mt-2 flex flex-wrap items-center gap-1.5">
           <span class="mr-1 text-meta text-muted">{{ t("search.saved") }}</span>
           <span v-if="savedLoading" class="text-meta text-muted">{{ t("common.loading") }}</span>

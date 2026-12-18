@@ -201,7 +201,7 @@ function onKeydown(event: KeyboardEvent) {
     <div
       v-if="open"
       data-media-lightbox
-      class="fixed inset-0 z-[60] flex items-center justify-center overflow-hidden bg-black/85 p-3 backdrop-blur-sm sm:p-6"
+      class="safe-overlay fixed inset-0 z-[60] flex items-center justify-center overflow-hidden bg-black/85 backdrop-blur-sm"
       @click.self="close"
     >
       <div

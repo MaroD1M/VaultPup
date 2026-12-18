@@ -325,7 +325,7 @@ onBeforeUnmount(release);
         </div>
 
         <div
-          class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
+          class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-3 pb-[calc(0.75rem+var(--safe-bottom))]"
         >
           <EmptyState
             v-if="!filteredItems.length"

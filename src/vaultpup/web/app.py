@@ -76,7 +76,7 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="VaultPup", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="VaultPup", version="0.1.1", lifespan=lifespan)
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
     app.add_middleware(CSRFMiddleware)
     app.add_middleware(MaintenanceMiddleware)

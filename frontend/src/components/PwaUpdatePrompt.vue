@@ -30,7 +30,7 @@ async function reload() {
 <template>
   <div
     v-if="needRefresh"
-    class="fixed inset-x-4 bottom-20 z-[75] mx-auto flex max-w-md items-center gap-2 rounded-2xl border border-line/60 bg-panel px-3 py-2 text-body shadow-depth-overlay sm:bottom-6"
+    class="keyboard-lift fixed inset-x-4 bottom-20 z-[75] mx-auto flex max-w-md items-center gap-2 rounded-2xl border border-line/60 bg-panel px-3 py-2 text-body shadow-depth-overlay sm:bottom-6"
     role="status"
     aria-live="polite"
   >
