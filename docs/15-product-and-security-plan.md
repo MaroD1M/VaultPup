@@ -49,14 +49,15 @@
 
 ## 6. 发布自检
 
-### 0.1.2（2026-12-24，发布中）
+### 0.1.2（2026-12-24，已发布）
 
 - 版本一致：`pyproject.toml`、`src/vaultpup/__init__.py`、`src/vaultpup/web/app.py`、`frontend/package.json`、`frontend/package-lock.json`、`CHANGELOG.md` 与部署示例均为 `0.1.2`。
 - 新增能力：本地会话公开收集链接（`/c/{token}` 只写提交、剪贴板粘贴、密码/有效期/提交与容量配额、暂停/恢复/撤销、来源识别与配额回退）、分享管理统一（状态/预览/访问统计/混合批量）、多分辨率布局与公共页共享外壳。
 - 数据迁移：`0021_collection_links` 新增 `collection_links`；`0022_local_message_origin` 为 `local_thread_messages` 增加 `origin` / `collection_token`。
-- 安全：独立收集表与只写公开路由；仅 `/api/public/collect/*` 写操作豁免 CSRF；密码尝试/令牌/IP 限流；审计失败不影响已提交内容；反代 `FORWARDED_ALLOW_IPS` 文档补充。
-- 验证：后端 464 项测试、ruff、前端构建、E2E smoke、视觉回归 30 场景 + 8 项键盘/无障碍、本地预检通过；README 预览图按合成数据重新生成，横幅升级为 1600×800 / 256 色 / 无抖动。
-- 待发布：等待 `main` 与 tag `v0.1.2` 推送后，由 CI/E2E/Docker Actions 完成远端验证并创建 GitHub Release。
+- 安全：独立收集表与只写公开路由；仅 `/api/public/collect/*` 写操作豁免 CSRF；密码尝试/令牌/IP 限流；审计失败不影响已提交内容；反代 `FORWARDED_ALLOW_IPS` 文档补充。`pip-audit` 对 Pillow `CVE-2026-137940` 做显式忽略（当前无修复版本；项目不调用 `ImageMath`）。
+- 验证：后端 464 项测试、ruff、mypy、前端构建、E2E smoke、视觉回归 30 场景 + 8 项键盘/无障碍、本地预检通过；README 预览图按合成数据重新生成（新增收集页与分享管理），横幅升级为 1600×800 / 256 色 / 无抖动。
+- 远端：`main`（`c21ecbd`）与 tag `v0.1.2` 已推送；CI、E2E Smoke、Docker Image Actions 全部通过；GHCR 已发布 `0.1.2` / `0.1` / `latest`（digest `sha256:857c3eef1bca61cb53b1729011d6f84bd1619f12c47b65885c9faafca33e4441`，linux/amd64）；GitHub Release `v0.1.2` 已创建并设为 latest。
+- 边界：真实 Telegram / Local Bot API 与群晖实机导入仍需按 `docs/verification-runbook.md` 验收。
 
 ### 0.1.1（2026-12-18，已发布）
 
