@@ -33,7 +33,7 @@
 
 对未实现的功能，禁止使用「支持 / 具备 / 一键」等完成态措辞；必须显式写「计划」或「非目标」。
 
-> **当前验证范围**：455 项后端测试、ruff/mypy、前端构建、视觉回归 28+8、E2E smoke 通过。
+> **当前验证范围**：464 项后端测试、ruff/mypy、前端构建、视觉回归 30+8、E2E smoke 通过。
 > Docker/GHCR 由 tag 后 GitHub Actions 验证；真实 Telegram Bot/Local Bot API 与群晖实机仍需另行验收。
 
 ## 阅读顺序建议

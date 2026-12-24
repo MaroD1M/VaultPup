@@ -279,6 +279,14 @@ def _confirm_dialog(page) -> None:
     expect(dialog).to_be_hidden()
 
 
+def _launch_chromium(playwright, args: list[str]):
+    kwargs: dict = {"headless": True, "args": args}
+    executable = os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH")
+    if executable:
+        kwargs["executable_path"] = executable
+    return playwright.chromium.launch(**kwargs)
+
+
 def _run_browser(base: str, artifacts: Path, timeout: float) -> None:
     try:
         from playwright.sync_api import expect, sync_playwright
@@ -294,9 +302,9 @@ def _run_browser(base: str, artifacts: Path, timeout: float) -> None:
     request_failures: list[str] = []
 
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(
-            headless=True,
-            args=[
+        browser = _launch_chromium(
+            playwright,
+            [
                 "--no-sandbox",
                 "--disable-dev-shm-usage",
                 "--disable-gpu",

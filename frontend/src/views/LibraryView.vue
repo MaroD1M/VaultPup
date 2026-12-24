@@ -1,10 +1,20 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { api, type Folder, type Reminder, type ShareLink, type Tag } from "../lib/api";
+import { useRouter } from "vue-router";
+import {
+  api,
+  type CollectionLink,
+  type Folder,
+  type Reminder,
+  type ShareLink,
+  type Tag,
+} from "../lib/api";
 import { contentTypeLabel, useI18n } from "../lib/i18n";
 import { formatDateTime } from "../lib/datetime";
 import MessageDetail from "../components/MessageDetail.vue";
 import ShareLinkPanel from "../components/ShareLinkPanel.vue";
+import ShareStatusMeta from "../components/ShareStatusMeta.vue";
+import CollectionStatusMeta from "../components/CollectionStatusMeta.vue";
 import BulkActionBar from "../components/BulkActionBar.vue";
 import { useSelectionStore } from "../stores/selection";
 import PageHeader from "../components/ui/PageHeader.vue";
@@ -13,6 +23,8 @@ import EmptyState from "../components/ui/EmptyState.vue";
 import ErrorState from "../components/ui/ErrorState.vue";
 import ListSkeleton from "../components/ui/ListSkeleton.vue";
 import { confirmDialog } from "../lib/confirm";
+import { copyTextToClipboard } from "../lib/clipboard";
+import { collectionStatus, collectionUrl, shareStatus, shareUrl } from "../lib/share";
 import { showToast } from "../lib/toast";
 
 interface Msg {
@@ -24,9 +36,31 @@ interface Msg {
   sender_name: string | null;
 }
 
+interface ShareEntry {
+  key: string;
+  kind: "share" | "collection";
+  token: string;
+  status: "active" | "expired" | "paused" | "full";
+  passwordProtected: boolean;
+  link: ShareLink | CollectionLink;
+  title: string;
+  scopeLabel: string;
+  sourceMeta: string;
+  lastActivityAt: string | null;
+  createdAt: string | null;
+  expiresAt: string | null;
+  sourceAvailable: boolean;
+  urlPath: string;
+  views: number;
+  submissions: number;
+}
+
 type Tab = "favorites" | "tags" | "folders" | "reminders" | "shares";
+type ShareFilter = "all" | "active" | "inactive";
+type ShareSort = "newest" | "recent";
 
 const { t } = useI18n();
+const router = useRouter();
 const selection = useSelectionStore();
 
 const active = ref<Tab>("favorites");
@@ -63,10 +97,120 @@ const folderDeleteSaving = ref(false);
 const folderActionError = ref("");
 
 const sharesList = ref<ShareLink[]>([]);
+const collectionsList = ref<CollectionLink[]>([]);
 const sharesLoading = ref(false);
+const sharesRefreshing = ref(false);
 const sharesFailed = ref(false);
+const shareFilter = ref<ShareFilter>("all");
+const shareSort = ref<ShareSort>("newest");
 const revokingShareToken = ref<string | null>(null);
-const shareActionError = ref("");
+const togglingCollectionKey = ref<string | null>(null);
+let sharesLoadSeq = 0;
+
+function entryTime(value: string | null | undefined): number {
+  if (!value) return 0;
+  const parsed = new Date(value).getTime();
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function shareEntry(link: ShareLink): ShareEntry {
+  return {
+    key: `share:${link.token}`,
+    kind: "share",
+    token: link.token,
+    status: shareStatus(link),
+    passwordProtected: Boolean(link.password_protected),
+    link,
+    title: shareTitle(link),
+    scopeLabel: shareScope(link),
+    sourceMeta: shareSourceMeta(link),
+    lastActivityAt: link.last_viewed_at ?? null,
+    createdAt: link.created_at ?? null,
+    expiresAt: link.expires_at ?? null,
+    sourceAvailable: link.source_available !== false,
+    urlPath: `/s/${link.token}`,
+    views: link.view_count ?? 0,
+    submissions: 0,
+  };
+}
+
+function collectionEntry(link: CollectionLink): ShareEntry {
+  return {
+    key: `collection:${link.token}`,
+    kind: "collection",
+    token: link.token,
+    status: collectionStatus(link),
+    passwordProtected: Boolean(link.password_protected),
+    link,
+    title: link.title || t("collect.defaultTitle"),
+    scopeLabel: t("collect.linkType"),
+    sourceMeta: link.thread_title
+      ? t("collect.threadSource", { title: link.thread_title })
+      : "",
+    lastActivityAt: link.last_submitted_at ?? null,
+    createdAt: link.created_at ?? null,
+    expiresAt: link.expires_at ?? null,
+    sourceAvailable: true,
+    urlPath: `/c/${link.token}`,
+    views: 0,
+    submissions: link.submission_count ?? 0,
+  };
+}
+
+const shareEntries = computed<ShareEntry[]>(() => [
+  ...sharesList.value.map(shareEntry),
+  ...collectionsList.value.map(collectionEntry),
+]);
+
+const shareSummary = computed(() => {
+  let active = 0;
+  let views = 0;
+  let submissions = 0;
+  for (const entry of shareEntries.value) {
+    if (entry.status === "active") active += 1;
+    views += entry.views;
+    submissions += entry.submissions;
+  }
+  return {
+    total: shareEntries.value.length,
+    active,
+    inactive: shareEntries.value.length - active,
+    views,
+    submissions,
+  };
+});
+
+const shareFilterOptions = computed(() => [
+  { value: "all" as ShareFilter, label: t("share.filterAll"), count: shareSummary.value.total },
+  { value: "active" as ShareFilter, label: t("share.statusActive"), count: shareSummary.value.active },
+  { value: "inactive" as ShareFilter, label: t("share.statusInactive"), count: shareSummary.value.inactive },
+]);
+
+const filteredShares = computed(() => {
+  const rows = shareEntries.value.filter((entry) => {
+    if (shareFilter.value === "all") return true;
+    if (shareFilter.value === "active") return entry.status === "active";
+    return entry.status !== "active";
+  });
+  rows.sort((a, b) => {
+    if (shareSort.value === "recent") {
+      const diff =
+        entryTime(b.lastActivityAt ?? b.createdAt) -
+        entryTime(a.lastActivityAt ?? a.createdAt);
+      if (diff !== 0) return diff;
+    }
+    return entryTime(b.createdAt) - entryTime(a.createdAt);
+  });
+  return rows;
+});
+
+function asShareLink(entry: ShareEntry): ShareLink {
+  return entry.link as ShareLink;
+}
+
+function asCollectionLink(entry: ShareEntry): CollectionLink {
+  return entry.link as CollectionLink;
+}
 
 const remindersList = ref<Reminder[]>([]);
 const remindersLoading = ref(false);
@@ -159,6 +303,8 @@ watch(
 );
 onUnmounted(() => {
   if (skeletonTimer) clearTimeout(skeletonTimer);
+  window.removeEventListener("focus", onLibraryWindowFocus);
+  document.removeEventListener("visibilitychange", onLibraryVisibilityChange);
 });
 
 const emptyIcon = computed(() => {
@@ -262,34 +408,142 @@ async function loadRemindersList() {
   }
 }
 
-async function loadShares() {
-  sharesLoading.value = true;
-  sharesFailed.value = false;
-  shareActionError.value = "";
+async function loadShares(silent = false) {
+  if (silent && (sharesLoading.value || sharesRefreshing.value)) return;
+  const seq = ++sharesLoadSeq;
+  if (silent) {
+    sharesRefreshing.value = true;
+  } else {
+    sharesLoading.value = true;
+    sharesFailed.value = false;
+  }
   try {
-    const data = await api.listShares();
-    sharesList.value = data.items || [];
+    const [shareData, collectionData] = await Promise.all([
+      api.listShares(),
+      api.listCollections(),
+    ]);
+    if (seq !== sharesLoadSeq) return;
+    sharesList.value = shareData.items || [];
+    collectionsList.value = collectionData.items || [];
   } catch {
-    sharesFailed.value = true;
-    sharesList.value = [];
+    if (seq !== sharesLoadSeq) return;
+    if (!silent) {
+      sharesFailed.value = true;
+      sharesList.value = [];
+      collectionsList.value = [];
+    }
   } finally {
-    sharesLoading.value = false;
+    if (silent) sharesRefreshing.value = false;
+    if (seq === sharesLoadSeq) sharesLoading.value = false;
   }
 }
 
-async function revokeShare(token: string) {
+function refreshSharesInBackground() {
+  if (active.value !== "shares" || document.hidden || simpleBulkActive.value) return;
+  void loadShares(true);
+}
+
+function onLibraryWindowFocus() {
+  refreshSharesInBackground();
+}
+
+function onLibraryVisibilityChange() {
+  if (!document.hidden) refreshSharesInBackground();
+}
+
+async function revokeEntry(entry: ShareEntry) {
   if (revokingShareToken.value != null) return;
-  const ok = await confirmDialog({ message: t("library.shareRevokeConfirm"), danger: true });
+  const ok = await confirmDialog({
+    message:
+      entry.kind === "collection"
+        ? t("collect.revokeConfirm")
+        : t("library.shareRevokeConfirm"),
+    danger: true,
+  });
   if (!ok) return;
-  revokingShareToken.value = token;
-  shareActionError.value = "";
+  revokingShareToken.value = entry.key;
   try {
-    await api.revokeShare(token);
-    await loadShares();
+    if (entry.kind === "collection") {
+      await api.deleteCollection(entry.token);
+      collectionsList.value = collectionsList.value.filter(
+        (item) => item.token !== entry.token,
+      );
+    } else {
+      await api.revokeShare(entry.token);
+      sharesList.value = sharesList.value.filter((item) => item.token !== entry.token);
+    }
   } catch {
-    shareActionError.value = t("library.shareRevokeFailed");
+    showToast(
+      entry.kind === "collection"
+        ? t("collect.revokeFailed")
+        : t("library.shareRevokeFailed"),
+      "error",
+    );
   } finally {
     revokingShareToken.value = null;
+  }
+}
+
+async function copyEntry(entry: ShareEntry) {
+  const url = entry.kind === "collection" ? collectionUrl(entry.token) : shareUrl(entry.token);
+  const ok = await copyTextToClipboard(url);
+  showToast(ok ? t("share.copied") : t("share.copyFailed"), ok ? "success" : "error");
+}
+
+async function toggleCollection(entry: ShareEntry) {
+  if (
+    entry.kind !== "collection" ||
+    togglingCollectionKey.value != null ||
+    revokingShareToken.value != null
+  ) {
+    return;
+  }
+  const link = entry.link as CollectionLink;
+  const nextEnabled = link.enabled === false;
+  togglingCollectionKey.value = entry.key;
+  try {
+    const updated = await api.updateCollection(entry.token, nextEnabled);
+    collectionsList.value = collectionsList.value.map((item) =>
+      item.token === updated.token ? updated : item,
+    );
+    showToast(t(nextEnabled ? "collect.resumed" : "collect.paused"));
+  } catch {
+    showToast(
+      t(nextEnabled ? "collect.resumeFailed" : "collect.pauseFailed"),
+      "error",
+    );
+  } finally {
+    togglingCollectionKey.value = null;
+  }
+}
+
+function openShareSource(entry: ShareEntry) {
+  if (!entry.sourceAvailable) return;
+  if (entry.kind === "collection") {
+    const link = entry.link as CollectionLink;
+    void router.push({
+      path: "/local",
+      query: { thread: String(link.thread_id) },
+    });
+    return;
+  }
+  const link = entry.link as ShareLink;
+  if (link.scope_type === "message") {
+    openDetail(link.scope_id);
+    return;
+  }
+  if (link.scope_type === "folder") {
+    cancelSimpleBulk();
+    selectedFolderId.value = link.scope_id;
+    active.value = "folders";
+    return;
+  }
+  const threadId = link.preview?.thread_id;
+  if (link.scope_type === "local_message" && threadId != null) {
+    void router.push({
+      path: "/local",
+      query: { thread: String(threadId), message: String(link.scope_id) },
+    });
   }
 }
 
@@ -303,9 +557,49 @@ function shareScope(link: ShareLink): string {
   return t("library.shareScopeMessage", { id: link.scope_id });
 }
 
-function shareExpiry(link: ShareLink): string {
-  if (!link.expires_at) return t("share.never");
-  return t("share.expiresAt", { time: formatDateTime(link.expires_at) });
+function shareTitle(link: ShareLink): string {
+  if (link.source_available === false) return t("share.sourceUnavailable");
+  const preview = link.preview;
+  if (link.scope_type === "folder") {
+    return preview?.name || t("library.shareScopeFolder", { id: link.scope_id });
+  }
+  if (link.scope_type === "local_message") {
+    if (preview?.text) return preview.text;
+    const count = preview?.attachment_count ?? 0;
+    if (count > 0) return t("share.attachmentCount", { count });
+    return t("local.attachment");
+  }
+  if (preview?.text) return preview.text;
+  if (preview?.content_type) {
+    return `[${contentTypeLabel(preview.content_type)}]`;
+  }
+  return t("library.shareScopeMessage", { id: link.scope_id });
+}
+
+function shareSourceMeta(link: ShareLink): string {
+  if (link.source_available === false) return "";
+  const preview = link.preview;
+  if (!preview) return "";
+  if (link.scope_type === "folder") {
+    return t("share.messageCount", { count: preview.message_count ?? 0 });
+  }
+  const parts: string[] = [];
+  if (link.scope_type === "local_message") {
+    if (preview.author) parts.push(preview.author);
+    const attachmentCount = preview.attachment_count ?? 0;
+    if (attachmentCount > 0) {
+      parts.push(t("share.attachmentCount", { count: attachmentCount }));
+    }
+  } else {
+    parts.push(preview.sender_name || t("chat.unknownSource"));
+  }
+  if (preview.date) parts.push(formatDateTime(preview.date));
+  return parts.join(" · ");
+}
+
+function shareExpiry(expiresAt: string | null | undefined): string {
+  if (!expiresAt) return t("share.never");
+  return t("share.expiresAt", { time: formatDateTime(expiresAt) });
 }
 
 async function removeReminder(id: number) {
@@ -361,11 +655,11 @@ function selectAllSimpleBulk() {
   if (isRemindersTab.value) {
     selectedReminders.value = remindersList.value.map((item) => item.id);
   } else if (isSharesTab.value) {
-    const tokens = sharesList.value.map((item) => item.token);
-    if (tokens.length > 200) {
+    const keys = filteredShares.value.map((item) => item.key);
+    if (keys.length > 200) {
       showToast(t("library.bulkShareLimit", { max: 200 }), "error");
     }
-    selectedShares.value = tokens.slice(0, 200);
+    selectedShares.value = keys.slice(0, 200);
   }
 }
 
@@ -390,10 +684,39 @@ async function runSimpleBulkAction() {
       cancelSimpleBulk();
       await loadRemindersList();
     } else {
-      const res = await api.bulkRevokeShares([...selectedShares.value]);
-      showToast(t("library.bulkRevokeSharesDone", { count: res.revoked }));
+      const keys = [...selectedShares.value];
+      const shareTokens = keys
+        .filter((key) => key.startsWith("share:"))
+        .map((key) => key.slice("share:".length));
+      const collectionTokens = keys
+        .filter((key) => key.startsWith("collection:"))
+        .map((key) => key.slice("collection:".length));
+      const tasks: Promise<number>[] = [];
+      if (shareTokens.length) {
+        tasks.push(api.bulkRevokeShares(shareTokens).then((res) => res.revoked));
+      }
+      if (collectionTokens.length) {
+        tasks.push(
+          api.bulkDeleteCollections(collectionTokens).then((res) => res.deleted),
+        );
+      }
+      const results = await Promise.allSettled(tasks);
+      let revoked = 0;
+      let failed = 0;
+      for (const result of results) {
+        if (result.status === "fulfilled") revoked += result.value;
+        else failed += 1;
+      }
       cancelSimpleBulk();
       await loadShares();
+      if (failed) {
+        showToast(
+          t("library.bulkRevokePartial", { done: revoked, failed }),
+          "error",
+        );
+      } else {
+        showToast(t("library.bulkRevokeSharesDone", { count: revoked }));
+      }
     }
   } catch (e: any) {
     simpleBulkError.value = e?.message || t("common.failed");
@@ -597,6 +920,11 @@ function openDetail(id: number) {
   detailId.value = id;
 }
 
+function onDetailClose() {
+  detailId.value = null;
+  if (isSharesTab.value) void loadShares();
+}
+
 function onDetailDeleted() {
   detailId.value = null;
   void loadCurrent();
@@ -628,8 +956,16 @@ watch(selectedFolderId, () => {
   folderActionError.value = "";
 });
 
+watch(filteredShares, () => {
+  if (selectedShares.value.length === 0) return;
+  const visible = new Set(filteredShares.value.map((item) => item.key));
+  selectedShares.value = selectedShares.value.filter((key) => visible.has(key));
+});
+
 onMounted(() => {
   void loadCurrent();
+  window.addEventListener("focus", onLibraryWindowFocus);
+  document.addEventListener("visibilitychange", onLibraryVisibilityChange);
 });
 </script>
 
@@ -890,54 +1226,182 @@ onMounted(() => {
           v-else-if="sharesFailed"
           :title="t('library.loadFailed')"
           :retry-label="t('common.retry')"
-          @retry="loadShares"
+          @retry="loadShares()"
         />
         <EmptyState
-          v-else-if="sharesList.length === 0"
+          v-else-if="shareEntries.length === 0"
           icon="share"
           :title="t('library.emptyShares')"
         />
-        <div v-else class="space-y-2">
-          <div class="overflow-hidden rounded-2xl border border-line/60 bg-panel/80 shadow-depth-card">
+        <template v-else>
+          <div class="mb-3 flex flex-wrap items-center gap-2">
             <div
-              v-for="link in sharesList"
-              :key="link.token"
+              class="flex flex-wrap items-center gap-1.5"
+              role="group"
+              :aria-label="t('share.filterStatus')"
+            >
+              <button
+                v-for="option in shareFilterOptions"
+                :key="option.value"
+                type="button"
+                class="chip"
+                :class="shareFilter === option.value ? 'chip-active' : ''"
+                :aria-pressed="shareFilter === option.value"
+                @click="shareFilter = option.value"
+              >
+                {{ option.label }}
+                <span class="tabular-nums">{{ option.count }}</span>
+              </button>
+            </div>
+            <span class="text-meta tabular-nums text-muted">
+              {{
+                t("share.summary", {
+                  total: shareSummary.total,
+                  active: shareSummary.active,
+                  views: shareSummary.views,
+                  count: shareSummary.views,
+                })
+              }}
+            </span>
+            <span
+              v-if="shareSummary.submissions"
+              class="text-meta tabular-nums text-muted"
+            >
+              {{ t("collect.submissions", { count: shareSummary.submissions }) }}
+            </span>
+            <div class="ml-auto flex items-center gap-1.5">
+              <label for="library-share-sort" class="text-meta text-muted">
+                {{ t("share.sort") }}
+              </label>
+              <select
+                id="library-share-sort"
+                v-model="shareSort"
+                class="input !min-h-9 !w-auto min-w-[8.5rem] !rounded-full !bg-panel2/50 !py-1 text-meta"
+              >
+                <option value="newest">{{ t("share.sortNewest") }}</option>
+                <option value="recent">{{ t("share.sortRecent") }}</option>
+              </select>
+            </div>
+          </div>
+
+          <EmptyState
+            v-if="filteredShares.length === 0"
+            icon="share"
+            :title="t('share.emptyFilter')"
+          />
+          <div
+            v-else
+            class="overflow-hidden rounded-2xl border border-line/60 bg-panel/80 shadow-depth-card"
+          >
+            <div
+              v-for="entry in filteredShares"
+              :key="entry.key"
               class="list-row items-start gap-3"
-              :class="{ 'is-selected': simpleBulkActive && selectedShares.includes(link.token) }"
+              :class="{
+                'is-selected': simpleBulkActive && selectedShares.includes(entry.key),
+                'opacity-80': entry.status !== 'active',
+              }"
             >
               <label v-if="simpleBulkActive" class="flex shrink-0 items-center" @click.stop>
                 <input
                   type="checkbox"
                   class="h-4 w-4 accent-accent"
-                  :checked="selectedShares.includes(link.token)"
+                  :checked="selectedShares.includes(entry.key)"
                   :aria-label="t('library.selectShare')"
-                  @change="toggleShareSelection(link.token)"
+                  @change="toggleShareSelection(entry.key)"
                 />
               </label>
-              <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-1.5 text-meta">
-                  <span class="rounded-full bg-panel2 px-2 py-0.5 text-fg2">
-                    {{ shareScope(link) }}
-                  </span>
-                  <span class="truncate font-mono text-muted">/s/{{ link.token }}</span>
-                </div>
-                <p class="mt-0.5 text-meta text-muted">{{ shareExpiry(link) }}</p>
-              </div>
-              <AppButton
-                v-if="!simpleBulkActive"
-                size="sm"
-                variant="danger"
-                class="shrink-0"
-                :loading="revokingShareToken === link.token"
-                :disabled="revokingShareToken === link.token"
-                @click="revokeShare(link.token)"
+              <button
+                type="button"
+                class="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-default"
+                :disabled="!entry.sourceAvailable"
+                :aria-label="`${entry.kind === 'collection' ? t('collect.openThread') : t('share.openSource')}: ${entry.title}`"
+                @click="openShareSource(entry)"
               >
-                {{ t("library.shareRevoke") }}
-              </AppButton>
+                <p
+                  class="line-clamp-1 whitespace-pre-wrap break-words text-body"
+                  :class="entry.status === 'active' ? 'text-fg' : 'text-muted'"
+                >
+                  {{ entry.title }}
+                </p>
+                <div class="mt-1 flex flex-wrap items-center gap-1.5 text-meta">
+                  <span class="chip min-h-0 px-2 py-0.5 text-caption">
+                    {{ entry.scopeLabel }}
+                  </span>
+                  <ShareStatusMeta
+                    v-if="entry.kind === 'share'"
+                    :link="asShareLink(entry)"
+                  />
+                  <CollectionStatusMeta v-else :link="asCollectionLink(entry)" />
+                </div>
+                <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-meta text-muted">
+                  <span v-if="entry.sourceMeta">{{ entry.sourceMeta }}</span>
+                  <span>
+                    {{
+                      entry.lastActivityAt
+                        ? entry.kind === "collection"
+                          ? t("collect.lastSubmitted", {
+                              time: formatDateTime(entry.lastActivityAt),
+                            })
+                          : t("share.lastViewed", {
+                              time: formatDateTime(entry.lastActivityAt),
+                            })
+                        : entry.kind === "collection"
+                          ? t("collect.neverSubmitted")
+                          : t("share.neverViewed")
+                    }}
+                  </span>
+                  <span>{{ shareExpiry(entry.expiresAt) }}</span>
+                  <span v-if="entry.createdAt">
+                    {{ t("share.createdAt", { time: formatDateTime(entry.createdAt) }) }}
+                  </span>
+                </div>
+                <p class="mt-1 truncate font-mono text-meta text-muted">{{ entry.urlPath }}</p>
+              </button>
+              <div
+                v-if="!simpleBulkActive"
+                class="flex shrink-0 flex-col items-stretch gap-1.5 sm:flex-row sm:items-center sm:justify-end"
+              >
+                <AppButton size="sm" @click="copyEntry(entry)">
+                  {{ t("share.copy") }}
+                </AppButton>
+                <AppButton
+                  v-if="entry.kind === 'collection'"
+                  size="sm"
+                  variant="ghost"
+                  :loading="togglingCollectionKey === entry.key"
+                  :disabled="
+                    togglingCollectionKey === entry.key ||
+                    revokingShareToken === entry.key
+                  "
+                  @click="toggleCollection(entry)"
+                >
+                  {{
+                    entry.status === "paused"
+                      ? t("collect.resume")
+                      : t("collect.pause")
+                  }}
+                </AppButton>
+                <AppButton
+                  size="sm"
+                  variant="danger"
+                  :loading="revokingShareToken === entry.key"
+                  :disabled="
+                    revokingShareToken === entry.key ||
+                    togglingCollectionKey === entry.key
+                  "
+                  @click="revokeEntry(entry)"
+                >
+                  {{
+                    entry.kind === "collection"
+                      ? t("collect.revoke")
+                      : t("library.shareRevoke")
+                  }}
+                </AppButton>
+              </div>
             </div>
           </div>
-          <p v-if="shareActionError" class="text-meta text-danger">{{ shareActionError }}</p>
-        </div>
+        </template>
       </template>
 
       <template v-else-if="showMessages">
@@ -1035,7 +1499,7 @@ onMounted(() => {
           <button
             type="button"
             class="text-meta font-medium text-accent hover:underline disabled:opacity-50"
-            :disabled="isRemindersTab ? remindersList.length === 0 : sharesList.length === 0"
+            :disabled="isRemindersTab ? remindersList.length === 0 : filteredShares.length === 0"
             @click="selectAllSimpleBulk"
           >
             {{ t("chat.bulkSelectAll") }}
@@ -1070,7 +1534,7 @@ onMounted(() => {
     <MessageDetail
       v-if="detailId !== null"
       :message-id="detailId"
-      @close="detailId = null"
+      @close="onDetailClose"
       @changed="loadCurrent"
       @deleted="onDetailDeleted"
     />

@@ -614,6 +614,7 @@ def _local_export(
                             "reply_to_id": row.reply_to_id,
                             "reply_snapshot": row.reply_snapshot,
                             "author": row.author,
+                            "origin": getattr(row, "origin", "local") or "local",
                             "text": row.text,
                             "created_at": _iso(row.created_at),
                             "attachments": attachments,

@@ -275,6 +275,19 @@ export interface Reminder {
 }
 
 export type ShareScope = "message" | "folder" | "local_message";
+export type ShareStatus = "active" | "expired";
+
+export interface SharePreview {
+  content_type?: string | null;
+  text?: string | null;
+  sender_name?: string | null;
+  author?: string | null;
+  date?: string | null;
+  attachment_count?: number | null;
+  thread_id?: number | null;
+  name?: string | null;
+  message_count?: number | null;
+}
 
 export interface ShareLink {
   token: string;
@@ -285,6 +298,70 @@ export interface ShareLink {
   password_protected?: boolean;
   view_count?: number;
   last_viewed_at?: string | null;
+  status?: ShareStatus;
+  source_available?: boolean;
+  preview?: SharePreview | null;
+}
+
+export interface ShareSummary {
+  total: number;
+  active: number;
+  expired: number;
+  views: number;
+}
+
+export interface ShareListResult extends ListResult<ShareLink> {
+  summary?: ShareSummary;
+}
+
+export type CollectionStatus = "active" | "expired" | "paused" | "full";
+
+export interface CollectionLink {
+  token: string;
+  thread_id: number;
+  thread_title?: string | null;
+  title?: string | null;
+  hint?: string | null;
+  password_protected?: boolean;
+  expires_at?: string | null;
+  created_at?: string | null;
+  enabled?: boolean;
+  status?: CollectionStatus;
+  allow_nickname?: boolean;
+  max_submissions?: number | null;
+  max_total_mb?: number | null;
+  submission_count?: number;
+  submitted_bytes?: number;
+  last_submitted_at?: string | null;
+}
+
+export interface CollectionSummary {
+  total: number;
+  active: number;
+  submissions: number;
+}
+
+export interface CollectionListResult extends ListResult<CollectionLink> {
+  summary?: CollectionSummary;
+}
+
+export interface PublicCollection {
+  title?: string | null;
+  hint?: string | null;
+  password_protected: boolean;
+  expires_at?: string | null;
+  allow_nickname: boolean;
+  max_files: number;
+  max_file_mb: number;
+  max_total_mb: number;
+  remaining_submissions?: number | null;
+  remaining_bytes?: number | null;
+}
+
+export interface CollectionSubmissionResult {
+  ok: boolean;
+  id: number;
+  created_at?: string | null;
 }
 
 export interface MessageEntity {
@@ -334,6 +411,7 @@ export interface LocalThreadMessage {
   author_user_id: number | null;
   author_display_name: string | null;
   author_avatar_url: string | null;
+  origin?: "local" | "collection";
   text: string | null;
   created_at: string | null;
   updated_at: string | null;
@@ -668,6 +746,26 @@ async function send(path: string, init: RequestInit, token: string | null): Prom
   if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   if (!SAFE_METHODS.has(method) && token) headers.set(CSRF_HEADER, token);
   return fetch(`/api${path}`, { credentials: "include", ...init, headers });
+}
+
+async function publicRequest<T = any>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const res = await fetch(`/api${path}`, { credentials: "omit", ...init });
+  if (!res.ok) {
+    let detail = res.statusText;
+    try {
+      const data = await res.json();
+      detail = errorDetail(data, detail);
+    } catch {
+      /* ignore */
+    }
+    const err = new Error(detail) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
+  return res.json() as Promise<T>;
 }
 
 async function requestForm<T = any>(
@@ -1133,7 +1231,39 @@ export const api = {
     if (password?.trim()) body.password = password.trim();
     return request("/share", { method: "POST", body: JSON.stringify(body) });
   },
-  listShares: (): Promise<ListResult<ShareLink>> => request("/share"),
+  listShares: (): Promise<ShareListResult> => request("/share"),
+  listCollections: (threadId?: number): Promise<CollectionListResult> =>
+    request(`/collections${threadId != null ? `?thread_id=${threadId}` : ""}`),
+  createCollection: (body: Record<string, unknown>): Promise<CollectionLink> =>
+    request("/collections", { method: "POST", body: JSON.stringify(body) }),
+  updateCollection: (token: string, enabled: boolean): Promise<CollectionLink> =>
+    request(`/collections/${encodeURIComponent(token)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ enabled }),
+    }),
+  deleteCollection: (token: string): Promise<{ ok: boolean }> =>
+    request(`/collections/${encodeURIComponent(token)}`, { method: "DELETE" }),
+  bulkDeleteCollections: (
+    tokens: string[],
+  ): Promise<{ ok: boolean; deleted: number }> =>
+    request("/collections/bulk-delete", {
+      method: "POST",
+      body: JSON.stringify({ tokens }),
+    }),
+  publicCollection: (token: string, password?: string): Promise<PublicCollection> =>
+    publicRequest(`/public/collect/${encodeURIComponent(token)}`, {
+      headers: password ? { "X-Collect-Password": password } : undefined,
+    }),
+  submitPublicCollection: (
+    token: string,
+    form: FormData,
+    password?: string,
+  ): Promise<CollectionSubmissionResult> =>
+    publicRequest(`/public/collect/${encodeURIComponent(token)}`, {
+      method: "POST",
+      body: form,
+      headers: password ? { "X-Collect-Password": password } : undefined,
+    }),
   revokeShare: (token: string): Promise<{ ok: boolean }> =>
     request(`/share/${encodeURIComponent(token)}`, { method: "DELETE" }),
   bulkRevokeShares: (tokens: string[]): Promise<{ ok: boolean; revoked: number }> =>

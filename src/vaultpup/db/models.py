@@ -328,6 +328,31 @@ class ShareLink(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class CollectionLink(Base):
+    """本地会话的公开收集链接：只负责匿名写入，不暴露会话内容。"""
+
+    __tablename__ = "collection_links"
+
+    token: Mapped[str] = mapped_column(String(64), primary_key=True)
+    thread_id: Mapped[int] = mapped_column(
+        ForeignKey("local_threads.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str | None] = mapped_column(String(120))
+    hint: Mapped[str | None] = mapped_column(Text)
+    password_hash: Mapped[str | None] = mapped_column(Text)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    allow_nickname: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    max_submissions: Mapped[int | None] = mapped_column(Integer)
+    max_total_mb: Mapped[int | None] = mapped_column(Integer)
+    submission_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    submitted_bytes: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    last_submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    __table_args__ = (Index("ix_collection_links_thread", "thread_id"),)
+
+
 class User(Base):
     __tablename__ = "users"
 
@@ -532,6 +557,8 @@ class LocalThreadMessage(Base):
     )
     reply_snapshot: Mapped[str | None] = mapped_column(Text)
     author: Mapped[str | None] = mapped_column(String(255))
+    origin: Mapped[str] = mapped_column(String(16), default="local", nullable=False)
+    collection_token: Mapped[str | None] = mapped_column(String(64))
     text: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(

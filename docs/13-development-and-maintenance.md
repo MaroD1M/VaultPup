@@ -194,7 +194,7 @@ VAULTPUP_PYTHON=/path/to/python bash scripts/e2e-smoke.sh
    `@router.get("/{full_path:path}")` **之前** `router.include_router(...)`；否则会被 SPA 吃掉。
 3. 路由内做参数范围限制（参考 `list_messages` 的 `max(1, min(limit, 200))`）、业务校验（`ValueError` → 400、
    `LookupError` → 404）与序列化（`web/serialize.py` 的 `message_dict` / `job_dict`）。
-4. 公开只读接口单独建 `public_router` 且只提供 GET（参考 `web/share_routes.py`），不要暴露写操作。
+4. 公开只读接口单独建 `public_router` 且只提供 GET（参考 `web/share_routes.py`）；公开写接口必须独立 token/表（参考 `web/collection_routes.py`），只写不读、限定路径 CSRF 豁免，并配置限流/配额/密码与持久化约束。
 5. 写操作位于 `/api/*` 会自动受 CSRF 中间件保护；登录与 `/api/setup/*` 已豁免。前端通过 `lib/api.ts`
    自动携带 `vaultpup_csrf` Cookie 与 `X-CSRF-Token` 头，不要新增裸 `fetch` 写请求。
 6. 在 `tests/test_<feature>.py` 用 `TestClient` 覆盖成功、参数错误、未授权/未登录、404 等路径。
@@ -330,7 +330,7 @@ VAULTPUP_PYTHON=/path/to/python bash scripts/e2e-smoke.sh
 - 写方法（`POST/PUT/PATCH/DELETE`）且路径以 `/api/` 开头时，必须同时有 `vaultpup_csrf` Cookie 与等值
   `X-CSRF-Token` 头；`/api/login`、`/api/setup`、`/api/setup/*` 豁免。
 - 前端 `lib/api.ts` 会读取 Cookie、在 403 时刷新并重试；新增写请求不要绕开它。
-- 新增公开接口时保持只读；公开写接口会同时破坏 CSRF 与分享模型的安全假设。
+- 新增公开接口时默认保持只读；公开写接口必须使用独立表/令牌、只写响应、最小 CSRF 路径豁免、限流与配额，并经专门安全测试（参考 `tests/test_collection.py`）。
 - 手写 curl / 测试时记得先 `GET /api/me` 或 `/api/login` 拿到 Cookie，再带 Header（见 `tests/test_csrf.py`）。
 
 ### 7.4 迁移

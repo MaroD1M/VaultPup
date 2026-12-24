@@ -32,6 +32,7 @@
   - heading "Local chats" [level=1]
   - button "New chat"
   - button "Refresh"
+  - button "Chat actions"
   - complementary:
     - button "L Local notes 10:01 AM 2 messages"
     - button "Delete chat": ×

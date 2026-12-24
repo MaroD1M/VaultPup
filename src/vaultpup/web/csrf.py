@@ -18,7 +18,7 @@ CSRF_HEADER_NAME = "X-CSRF-Token"
 
 _SAFE_METHODS = {"GET", "HEAD", "OPTIONS", "TRACE"}
 _EXEMPT_PATHS = {"/api/login"}
-_EXEMPT_PREFIXES = ("/api/setup/",)
+_EXEMPT_PREFIXES = ("/api/setup/", "/api/public/collect/")
 
 
 def _is_exempt(path: str) -> bool:

@@ -13,7 +13,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from vaultpup.db.models import (
@@ -35,6 +35,7 @@ FOLDER_MESSAGE_LIMIT = 200
 PASSWORD_MIN_LEN = 6
 PASSWORD_MAX_LEN = 128
 SHARE_COOKIE_TTL = 24 * 3600
+PREVIEW_TEXT_LIMIT = 160
 
 
 class ShareLocked(Exception):
@@ -82,6 +83,129 @@ def _link_dict(link: ShareLink) -> dict[str, Any]:
         "password_protected": bool(link.password_hash),
         "view_count": int(link.view_count or 0),
         "last_viewed_at": _iso(link.last_viewed_at),
+    }
+
+
+def _link_status(link: ShareLink, now: datetime) -> str:
+    expires_at = _as_utc(link.expires_at)
+    if expires_at is not None and expires_at <= now:
+        return "expired"
+    return "active"
+
+
+def _snippet(value: str | None) -> str | None:
+    if not value:
+        return None
+    text = " ".join(value.split())
+    if not text:
+        return None
+    if len(text) <= PREVIEW_TEXT_LIMIT:
+        return text
+    return text[: PREVIEW_TEXT_LIMIT - 1].rstrip() + "…"
+
+
+def _chunks(values: list[int], size: int = 500) -> list[list[int]]:
+    return [values[index : index + size] for index in range(0, len(values), size)]
+
+
+def _enrich_links(db: Session, links: list[ShareLink]) -> list[dict[str, Any]]:
+    now = utcnow()
+    message_ids = sorted({link.scope_id for link in links if link.scope_type == "message"})
+    local_ids = sorted({link.scope_id for link in links if link.scope_type == "local_message"})
+    folder_ids = sorted({link.scope_id for link in links if link.scope_type == "folder"})
+
+    messages: dict[int, Message] = {}
+    for chunk in _chunks(message_ids):
+        for message_row in db.scalars(select(Message).where(Message.id.in_(chunk))):
+            messages[message_row.id] = message_row
+
+    local_messages: dict[int, LocalThreadMessage] = {}
+    local_attachment_counts: dict[int, int] = {}
+    for chunk in _chunks(local_ids):
+        for local_row in db.scalars(
+            select(LocalThreadMessage).where(LocalThreadMessage.id.in_(chunk))
+        ):
+            local_messages[local_row.id] = local_row
+        local_attachment_counts.update(
+            dict(
+                db.execute(
+                    select(LocalThreadAttachment.message_id, func.count())
+                    .where(LocalThreadAttachment.message_id.in_(chunk))
+                    .group_by(LocalThreadAttachment.message_id)
+                ).all()
+            )
+        )
+
+    folders: dict[int, Folder] = {}
+    folder_counts: dict[int, int] = {}
+    for chunk in _chunks(folder_ids):
+        for folder_row in db.scalars(select(Folder).where(Folder.id.in_(chunk))):
+            folders[folder_row.id] = folder_row
+        folder_counts.update(
+            dict(
+                db.execute(
+                    select(MessageFolder.folder_id, func.count())
+                    .join(Message, Message.id == MessageFolder.message_id)
+                    .where(
+                        MessageFolder.folder_id.in_(chunk),
+                        Message.is_deleted.is_(False),
+                    )
+                    .group_by(MessageFolder.folder_id)
+                ).all()
+            )
+        )
+
+    items: list[dict[str, Any]] = []
+    for link in links:
+        item = _link_dict(link)
+        available = False
+        preview: dict[str, Any] | None = None
+        if link.scope_type == "message":
+            selected_message = messages.get(link.scope_id)
+            if selected_message is not None and not selected_message.is_deleted:
+                available = True
+                preview = {
+                    "content_type": selected_message.content_type,
+                    "text": _snippet(selected_message.text or selected_message.caption),
+                    "sender_name": selected_message.sender_name,
+                    "date": _iso(_as_utc(selected_message.date)),
+                }
+        elif link.scope_type == "local_message":
+            selected_local = local_messages.get(link.scope_id)
+            if selected_local is not None:
+                available = True
+                preview = {
+                    "text": _snippet(selected_local.text),
+                    "author": selected_local.author,
+                    "date": _iso(_as_utc(selected_local.created_at)),
+                    "attachment_count": int(local_attachment_counts.get(selected_local.id, 0)),
+                    "thread_id": selected_local.thread_id,
+                }
+        elif link.scope_type == "folder":
+            selected_folder = folders.get(link.scope_id)
+            if selected_folder is not None:
+                available = True
+                preview = {
+                    "name": selected_folder.name,
+                    "message_count": int(folder_counts.get(link.scope_id, 0)),
+                }
+        item.update(
+            {
+                "status": _link_status(link, now),
+                "source_available": available,
+                "preview": preview,
+            }
+        )
+        items.append(item)
+    return items
+
+
+def _shares_summary(items: list[dict[str, Any]]) -> dict[str, int]:
+    return {
+        "total": len(items),
+        "active": sum(1 for item in items if item["status"] == "active"),
+        "expired": sum(1 for item in items if item["status"] == "expired"),
+        "views": sum(int(item["view_count"] or 0) for item in items),
     }
 
 
@@ -186,11 +310,12 @@ def _local_message_payload(db: Session, message: LocalThreadMessage) -> dict[str
     from vaultpup.db import users
 
     user = users.get_primary()
-    author = (
-        (user.display_name or user.username)
-        if user is not None
-        else (message.author or None)
-    )
+    if getattr(message, "origin", "local") == "collection":
+        author = message.author or None
+    else:
+        author = (
+            (user.display_name or user.username) if user is not None else (message.author or None)
+        )
     attachments = []
     for item in message.attachments:
         attachments.append(
@@ -268,15 +393,16 @@ def create_share(
         )
         db.add(link)
         db.flush()
-        return _link_dict(link)
+        return _enrich_links(db, [link])[0]
 
 
-def list_shares() -> list[dict[str, Any]]:
+def list_shares() -> dict[str, Any]:
     with session_scope() as db:
-        rows = db.scalars(
-            select(ShareLink).order_by(ShareLink.created_at.desc(), ShareLink.token)
+        rows = list(
+            db.scalars(select(ShareLink).order_by(ShareLink.created_at.desc(), ShareLink.token))
         )
-        return [_link_dict(link) for link in rows]
+        items = _enrich_links(db, rows)
+    return {"items": items, "summary": _shares_summary(items)}
 
 
 def revoke_share(token: Any) -> bool:
@@ -371,9 +497,7 @@ def share_media(
         link = _valid_link(db, token)
         if link is None:
             return None
-        if link.password_hash and not _access_cookie_valid(
-            token, link.password_hash, cookie
-        ):
+        if link.password_hash and not _access_cookie_valid(token, link.password_hash, cookie):
             raise ShareLocked("需要访问密码")
 
         if link.scope_type == "message":

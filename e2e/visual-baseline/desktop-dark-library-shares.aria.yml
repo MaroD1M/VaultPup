@@ -1,0 +1,53 @@
+- link "Skip to content":
+  - /url: "#main-content"
+- complementary:
+  - navigation "Primary navigation":
+    - link "VaultPup":
+      - /url: /
+    - button "Expand sidebar"
+    - link "Overview":
+      - /url: /
+    - link "Messages":
+      - /url: /messages
+    - link "Search":
+      - /url: /search
+    - link "Library":
+      - /url: /library
+    - link "Local chats":
+      - /url: /local
+    - link "Trash":
+      - /url: /trash
+    - link "Access":
+      - /url: /access
+    - link "Jobs":
+      - /url: /jobs
+    - link "admin":
+      - /url: /settings?tab=account
+    - button "Toggle theme"
+    - button "Language"
+    - link "Settings":
+      - /url: /settings
+    - button "Sign out"
+- main:
+  - heading "Library" [level=1]
+  - button "Bulk"
+  - button "Favorites"
+  - button "Tags"
+  - button "Folders"
+  - button "Reminders"
+  - button "Shares" [pressed]
+  - group "Filter by status":
+    - button "All 1" [pressed]
+    - button "Active 1"
+    - button "Inactive 0"
+  - text: Total 1 · Active 1 · 0 views Sort
+  - combobox "Sort":
+    - option "Newest" [selected]
+    - option "Recent activity"
+  - 'button "Open local chat: Content collection"':
+    - paragraph: Content collection
+    - text: "Collection link Active 0 submissions Local chat: Local notes No submissions yet Never expires Created: <time>"
+    - paragraph: /c/visual-collection-link-token-2026
+  - button "Copy"
+  - button "Pause"
+  - button "Revoke"

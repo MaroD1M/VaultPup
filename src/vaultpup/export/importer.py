@@ -954,11 +954,13 @@ def _import_local_payload(
                             created_paths.add(Path(row.storage_path))
                             if row.thumb_path:
                                 created_paths.add(Path(row.thumb_path))
+                origin_value = _as_str(raw.get("origin"))
                 thread_message = LocalThreadMessage(
                     thread_id=thread.id,
                     reply_to_id=id_map.get(reply_old) if reply_old else None,
                     reply_snapshot=_as_str(raw.get("reply_snapshot")),
                     author=author,
+                    origin="collection" if origin_value == "collection" else "local",
                     text=text,
                     created_at=msg_created,
                     updated_at=_parse_local_dt(

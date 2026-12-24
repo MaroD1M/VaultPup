@@ -4,6 +4,9 @@ import { api, type ShareLink, type ShareScope } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { formatDateTime } from "../lib/datetime";
 import { confirmDialog } from "../lib/confirm";
+import { copyTextToClipboard } from "../lib/clipboard";
+import { shareStatus, shareUrl as buildShareUrl } from "../lib/share";
+import ShareStatusMeta from "./ShareStatusMeta.vue";
 
 const props = defineProps<{
   scopeType: ShareScope;
@@ -29,9 +32,7 @@ const expiryOptions = computed(() => [
 ]);
 
 const shareUrl = computed(() =>
-  activeShare.value
-    ? `${window.location.origin}/s/${activeShare.value.token}`
-    : "",
+  activeShare.value ? buildShareUrl(activeShare.value.token) : "",
 );
 
 const expiryText = computed(() => {
@@ -50,9 +51,7 @@ function showNotice(message: string, type: "ok" | "error" = "ok") {
 }
 
 function isActive(link: ShareLink): boolean {
-  if (!link.expires_at) return true;
-  const expires = new Date(link.expires_at).getTime();
-  return Number.isFinite(expires) ? expires > Date.now() : false;
+  return shareStatus(link) === "active";
 }
 
 async function loadActiveShare() {
@@ -98,25 +97,8 @@ function selectShareField(event: Event) {
 
 async function copyLink() {
   if (!shareUrl.value) return;
-  try {
-    await navigator.clipboard.writeText(shareUrl.value);
-    showNotice(t("share.copied"));
-  } catch {
-    const field = document.createElement("textarea");
-    field.value = shareUrl.value;
-    field.style.position = "fixed";
-    field.style.opacity = "0";
-    document.body.appendChild(field);
-    field.select();
-    try {
-      document.execCommand("copy");
-      showNotice(t("share.copied"));
-    } catch {
-      showNotice(t("share.copyFailed"), "error");
-    } finally {
-      document.body.removeChild(field);
-    }
-  }
+  const ok = await copyTextToClipboard(shareUrl.value);
+  showNotice(ok ? t("share.copied") : t("share.copyFailed"), ok ? "ok" : "error");
 }
 
 async function revokeShare() {
@@ -198,10 +180,7 @@ onBeforeUnmount(() => {
     <div v-else class="space-y-2">
       <div class="flex flex-wrap items-center gap-2 text-meta text-muted">
         <span>{{ expiryText }}</span>
-        <span v-if="activeShare.password_protected" class="rounded-full bg-panel2 px-2 py-0.5">
-          {{ t("share.protected") }}
-        </span>
-        <span>{{ t("share.views", { count: activeShare.view_count ?? 0 }) }}</span>
+        <ShareStatusMeta :link="activeShare" :show-status="false" />
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <input

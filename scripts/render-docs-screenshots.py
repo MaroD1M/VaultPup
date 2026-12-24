@@ -22,6 +22,8 @@ CASES = [
     ("chat.png", 1440, 900, "dark", "/messages", None),
     ("overview.png", 1440, 900, "dark", "/", None),
     ("local.png", 1440, 900, "dark", "/local", None),
+    ("collect.png", 1440, 900, "dark", "/c/visual-collection-link-token-2026", None),
+    ("library-shares.png", 1440, 900, "dark", "/library", "shares"),
     ("search.png", 1440, 900, "dark", "/search", "search"),
     ("inspector.png", 1440, 900, "dark", "detail", None),
     ("settings.png", 1440, 900, "dark", "/settings", None),
@@ -73,6 +75,9 @@ def _prepare(page, message_id: int, route: str, action: str | None) -> None:
     elif action == "nav":
         page.get_by_role("button", name="Open navigation", exact=True).click()
         page.wait_for_timeout(300)
+    elif action == "shares":
+        page.get_by_role("button", name="Shares", exact=True).click()
+        page.wait_for_timeout(500)
     if action == "menu":
         _normalize_scroll(page)
         page.wait_for_timeout(300)
@@ -111,7 +116,7 @@ def render(out: Path, timeout: float = 40) -> int:
         visual._stabilize_db(data_dir)
         visual.BASE_URL = f"http://127.0.0.1:{port}"
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=True, args=_chromium_args())
+            browser = visual._launch_chromium(playwright, _chromium_args())
             try:
                 for name, width, height, theme, route, action in CASES:
                     context = browser.new_context(

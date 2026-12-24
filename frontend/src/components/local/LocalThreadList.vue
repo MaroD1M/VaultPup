@@ -23,6 +23,7 @@ const emit = defineEmits<{
   (e: "select", id: number): void;
   (e: "delete", thread: LocalThread): void;
   (e: "rename", thread: LocalThread): void;
+  (e: "collect", thread: LocalThread): void;
   (e: "pin", id: number, pinned: boolean): void;
   (e: "reorder", ids: number[], pinned: boolean): void;
   (e: "reset-order"): void;
@@ -75,6 +76,7 @@ const menuItems = computed<MenuAction[]>(() => {
     },
     { id: "reset", label: t("conversation.resetOrder"), dividerBefore: true },
     { id: "rename", label: t("local.renameThread") },
+    { id: "collect", label: t("collect.manage") },
   ];
   if (props.allowDelete) {
     items.push({
@@ -130,6 +132,8 @@ function onMenuSelect(id: string) {
     emit("reset-order");
   } else if (id === "rename") {
     emit("rename", thread);
+  } else if (id === "collect") {
+    emit("collect", thread);
   } else if (id === "delete") {
     emit("delete", thread);
   } else if (id === "up" || id === "down") {

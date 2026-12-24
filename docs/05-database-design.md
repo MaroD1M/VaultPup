@@ -202,6 +202,8 @@ CREATE TABLE local_thread_messages (
     reply_to_id INTEGER REFERENCES local_thread_messages(id) ON DELETE SET NULL,
     reply_snapshot TEXT,
     author      TEXT,
+    origin      TEXT NOT NULL DEFAULT 'local',  -- local / collection
+    collection_token TEXT,                      -- 收集来源链接（仅内部，不对外返回）
     text        TEXT,
     created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
     updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
@@ -285,6 +287,24 @@ CREATE TABLE share_links (
     last_viewed_at  TEXT,
     created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
+
+CREATE TABLE collection_links (
+    token             TEXT PRIMARY KEY,
+    thread_id         INTEGER NOT NULL REFERENCES local_threads(id) ON DELETE CASCADE,
+    title             TEXT,
+    hint              TEXT,
+    password_hash     TEXT,
+    expires_at        TEXT,
+    enabled           INTEGER NOT NULL DEFAULT 1,
+    allow_nickname    INTEGER NOT NULL DEFAULT 0,
+    max_submissions   INTEGER,
+    max_total_mb      INTEGER,
+    submission_count  INTEGER NOT NULL DEFAULT 0,
+    submitted_bytes   INTEGER NOT NULL DEFAULT 0,
+    last_submitted_at TEXT,
+    created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX ix_collection_links_thread ON collection_links(thread_id);
 
 -- Web 登录用户（当前单管理员；保留 session_version 以支持会话失效）
 CREATE TABLE users (

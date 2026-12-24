@@ -15,7 +15,7 @@ VaultPup 是单用户、自托管的 Telegram 归档工具：文字、图片、�
 - 🐳 **单镜像 / 纯 Bot**：Bot API + 可选 Local Bot API；一个容器包含后端、前端与迁移。
 - 💬 **聊天工作台**：会话列表、消息流、信息抽屉、媒体灯箱/音频播放器、移动端导航与 PWA。
 - 🔎 **归档与检索**：FTS5 全文搜索、标签/文件夹/收藏/备注/提醒、回收站与撤销、JSON/HTML/ZIP 导出。
-- 🗂️ **本地回复与会话**：消息流内评论式回复、`/local` 本地会话、附件、内联编辑与只读分享。
+- 🗂️ **本地回复与会话**：消息流内评论式回复、`/local` 本地会话、附件、内联编辑、只读分享与**公开收集链接**（`/c/{token}` 只写提交，支持密码/有效期/配额，访客可粘贴图片与文件）。
 - 🔐 **访问与恢复**：单管理员、白名单/审批/安全观察、审计日志、加密备份与恢复。
 - 🎨 **外观同步**：深浅主题、自托管字体、自定义壁纸图库与跨设备同步。
 
@@ -30,6 +30,10 @@ VaultPup 是单用户、自托管的 Telegram 归档工具：文字、图片、�
 <p align="center">
   <img src="docs/screenshots/local.png" alt="本地会话" width="49%">
   <img src="docs/screenshots/search.png" alt="搜索" width="49%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/collect.png" alt="公开收集页" width="49%">
+  <img src="docs/screenshots/library-shares.png" alt="分享与收集链接管理" width="49%">
 </p>
 
 <details>
@@ -75,17 +79,6 @@ services:
       - "8080:8080"
     volumes:
       - ./data:/data
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 40s
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
 ```
 
 保存为 `docker-compose.yml` 后执行：
@@ -109,7 +102,7 @@ docker compose -f docker-compose.nas.yml up -d
 指定版本与数据目录：
 
 ```bash
-VAULTPUP_IMAGE=ghcr.io/marod1m/vaultpup:0.1.1 \
+VAULTPUP_IMAGE=ghcr.io/marod1m/vaultpup:0.1.2 \
 VAULTPUP_DATA_DIR_HOST=./data \
 docker compose -f docker-compose.nas.yml up -d
 ```

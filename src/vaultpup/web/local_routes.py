@@ -19,6 +19,7 @@ from sqlalchemy.orm import selectinload
 from vaultpup.access import pending as pending_mod
 from vaultpup.config import get_settings
 from vaultpup.db.models import (
+    CollectionLink,
     LocalAttachment,
     LocalReply,
     LocalThread,
@@ -31,60 +32,24 @@ from vaultpup.db.models import (
 from vaultpup.db.search import search_local_message_ids
 from vaultpup.db.session import session_scope
 from vaultpup.logging import get_logger
-from vaultpup.media import thumbs
-from vaultpup.settings.service import get_settings_service
 from vaultpup.web.auth import require_user
+from vaultpup.web.local_storage import MAX_TEXT
+from vaultpup.web.local_storage import attachment_root as _attachment_root
+from vaultpup.web.local_storage import clean_mime as _clean_mime
+from vaultpup.web.local_storage import extension_for as _extension_for
+from vaultpup.web.local_storage import limits as _limits
+from vaultpup.web.local_storage import make_thumb as _make_thumb
+from vaultpup.web.local_storage import sanitize_name as _sanitize_name
+from vaultpup.web.local_storage import thread_root as _thread_root
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_user)])
 log = get_logger(__name__)
 
-MAX_TEXT = 10_000
 _INLINE_MIME = {
     "image/jpeg", "image/png", "image/gif", "image/webp", "image/avif", "image/bmp",
     "video/mp4", "video/webm", "video/quicktime", "audio/mpeg", "audio/ogg", "audio/wav",
     "application/pdf",
 }
-
-
-def _attachment_root() -> Path:
-    root = get_settings().data_dir / "local" / "attachments"
-    root.mkdir(parents=True, exist_ok=True)
-    return root
-
-
-def _sanitize_name(value: Any, fallback: str) -> str:
-    name = Path(str(value or "")).name.strip()
-    name = "".join(ch for ch in name if ch not in "\r\n\t")
-    return name[:200] or fallback
-
-
-def _clean_mime(value: Any) -> str | None:
-    mime = str(value or "").strip().lower()[:255]
-    if not mime or any(ord(ch) < 32 or ch in " \t;" for ch in mime):
-        return None
-    if "/" not in mime or mime.startswith("/") or mime.endswith("/"):
-        return None
-    return mime
-
-
-def _extension_for(name: str, mime: str | None) -> str:
-    suffix = Path(name).suffix.lower()
-    if suffix and len(suffix) <= 9 and suffix[1:].isalnum():
-        return suffix
-    guessed = mimetypes.guess_extension(mime or "") or ""
-    if guessed == ".jpe":
-        guessed = ".jpg"
-    return guessed
-
-
-def _limits() -> tuple[int, int, int, int | None, int | None]:
-    svc = get_settings_service()
-    max_files = svc.get_int("local_upload_max_files", 10, minimum=1)
-    max_file_mb = svc.get_int("local_upload_max_file_mb", 200, minimum=0)
-    max_total_mb = svc.get_int("local_upload_max_total_mb", 1024, minimum=0)
-    max_file_bytes = max_file_mb * 1024 * 1024 if max_file_mb > 0 else None
-    max_total_bytes = max_total_mb * 1024 * 1024 if max_total_mb > 0 else None
-    return max_files, max_file_mb, max_total_mb, max_file_bytes, max_total_bytes
 
 
 def _persist_reply(message_id: int, text: str, rows: list[LocalAttachment], user: str) -> dict:
@@ -116,19 +81,6 @@ def _serve_name(row: Any, prefix: str) -> str:
     return f"{prefix}-{row.id}{extension}"
 
 
-def _make_thumb(path: Path, mime: str | None) -> str | None:
-    if not mime or not mime.startswith("image/"):
-        return None
-    dest = path.with_name(f"{path.stem}.thumb.webp")
-    try:
-        max_px = get_settings_service().get_int("thumb_max_px", 512, minimum=16)
-        thumbs.image_thumb(path, dest, max_px=max_px)
-        return str(dest)
-    except Exception as exc:  # noqa: BLE001 - 缩略图失败不应阻塞上传
-        log.warning("local_thumb_failed", path=str(path), error=str(exc))
-        return None
-
-
 def _attachment_dict(row: LocalAttachment) -> dict:
     return {
         "id": row.id,
@@ -140,10 +92,18 @@ def _attachment_dict(row: LocalAttachment) -> dict:
     }
 
 
-def _author_meta(author: str | None) -> dict:
-    """本地内容作者身份：单用户模式使用当前账户显示名/头像。"""
+def _author_meta(author: str | None, origin: str = "local") -> dict:
+    """本地内容作者身份：本地内容归主账户；收集内容归访客。"""
     from vaultpup.db import users
 
+    if origin == "collection":
+        return {
+            "author": author,
+            "author_user_id": None,
+            "author_display_name": author,
+            "author_avatar_url": None,
+            "origin": "collection",
+        }
     user = users.get_primary()
     if user is None:
         return {
@@ -151,12 +111,14 @@ def _author_meta(author: str | None) -> dict:
             "author_user_id": None,
             "author_display_name": author,
             "author_avatar_url": None,
+            "origin": origin,
         }
     return {
         "author": author,
         "author_user_id": user.id,
         "author_display_name": user.display_name or user.username,
         "author_avatar_url": users.avatar_url(user),
+        "origin": origin,
     }
 
 
@@ -403,12 +365,6 @@ def get_local_attachment(attachment_id: int, thumb: bool = False) -> FileRespons
 # --- 纯本地会话 -------------------------------------------------------------
 
 
-def _thread_root(thread_id: int) -> Path:
-    root = get_settings().data_dir / "local" / "threads" / str(thread_id)
-    root.mkdir(parents=True, exist_ok=True)
-    return root
-
-
 def _thread_attachment_dict(row: LocalThreadAttachment) -> dict:
     return {
         "id": row.id,
@@ -426,7 +382,7 @@ def _thread_message_dict(row: LocalThreadMessage) -> dict:
         "thread_id": row.thread_id,
         "reply_to_id": row.reply_to_id,
         "reply_snapshot": row.reply_snapshot,
-        **_author_meta(row.author),
+        **_author_meta(row.author, getattr(row, "origin", "local") or "local"),
         "text": row.text,
         "created_at": row.created_at.isoformat() if row.created_at else None,
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
@@ -527,6 +483,7 @@ def delete_local_thread(thread_id: int, user: str = Depends(require_user)) -> di
                     ShareLink.scope_id.in_(message_ids),
                 )
             )
+        db.execute(delete(CollectionLink).where(CollectionLink.thread_id == thread_id))
         db.delete(thread)
     from vaultpup.db.conversation_repo import remove_pref
 
@@ -758,6 +715,12 @@ def delete_local_thread_message(message_id: int, user: str = Depends(require_use
             raise HTTPException(status_code=404, detail="本地消息不存在")
         paths = [item.storage_path for item in message.attachments]
         paths += [item.thumb_path for item in message.attachments if item.thumb_path]
+        collection_token = (
+            message.collection_token
+            if getattr(message, "origin", "local") == "collection"
+            else None
+        )
+        freed_bytes = sum(int(item.size_bytes or 0) for item in message.attachments)
         db.execute(
             delete(ShareLink).where(
                 ShareLink.scope_type == "local_message",
@@ -765,6 +728,11 @@ def delete_local_thread_message(message_id: int, user: str = Depends(require_use
             )
         )
         db.delete(message)
+        if collection_token:
+            link = db.get(CollectionLink, collection_token)
+            if link is not None:
+                link.submission_count = max(0, int(link.submission_count or 0) - 1)
+                link.submitted_bytes = max(0, int(link.submitted_bytes or 0) - freed_bytes)
     for raw in paths:
         try:
             Path(raw).unlink(missing_ok=True)
@@ -840,6 +808,11 @@ async def add_local_thread_message_attachments(
             if message is None:
                 raise HTTPException(status_code=404, detail="本地消息不存在")
             message.attachments.extend(rows)
+            if getattr(message, "origin", "local") == "collection" and message.collection_token:
+                link = db.get(CollectionLink, message.collection_token)
+                if link is not None:
+                    added_bytes = sum(int(item.size_bytes or 0) for item in rows)
+                    link.submitted_bytes = int(link.submitted_bytes or 0) + added_bytes
             message.updated_at = utcnow()
             db.flush()
             result = _thread_message_dict(message)

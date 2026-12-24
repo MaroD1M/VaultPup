@@ -13,6 +13,7 @@ import argparse
 import base64
 import json
 import math
+import os
 from pathlib import Path
 
 from PIL import Image
@@ -30,10 +31,15 @@ FONT = (
 )
 LOGO = REPO_ROOT / "frontend" / "public" / "brand-mark.svg"
 STILL_SIZE = (1600, 800)
-GIF_SIZE = (1280, 640)
+GIF_SIZE = (1600, 800)
 DEFAULT_FRAMES = 32
 DEFAULT_FRAME_MS = 150
-DEFAULT_COLORS = 64
+DEFAULT_COLORS = 256
+DEFAULT_DITHER = "none"
+DITHER_MODES = {
+    "none": Image.Dither.NONE,
+    "floyd": Image.Dither.FLOYDSTEINBERG,
+}
 MIN_LOGO_GAP = 48
 MIN_ROW_GAP = 12
 
@@ -284,6 +290,8 @@ def render(
     frame_ms: int = DEFAULT_FRAME_MS,
     colors: int = DEFAULT_COLORS,
     gif_width: int = GIF_SIZE[0],
+    dither: str = DEFAULT_DITHER,
+    executable_path: str | None = None,
 ) -> dict:
     from playwright.sync_api import sync_playwright
 
@@ -292,15 +300,18 @@ def render(
     frames: list[Image.Image] = []
     metrics: dict | None = None
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(
-            headless=True,
-            args=[
+        launch_kwargs: dict = {
+            "headless": True,
+            "args": [
                 "--no-sandbox",
                 "--disable-dev-shm-usage",
                 "--disable-gpu",
                 "--font-render-hinting=none",
             ],
-        )
+        }
+        if executable_path:
+            launch_kwargs["executable_path"] = executable_path
+        browser = playwright.chromium.launch(**launch_kwargs)
         page = browser.new_page(
             viewport={"width": STILL_SIZE[0], "height": STILL_SIZE[1]}, device_scale_factor=1
         )
@@ -322,10 +333,14 @@ def render(
                 image.save(out_dir / "hero.png", "PNG", optimize=True)
         browser.close()
     gif_size = (gif_width, gif_width // 2)
-    small = [frame.resize(gif_size, Image.Resampling.LANCZOS) for frame in frames]
+    if gif_size == STILL_SIZE:
+        small = frames
+    else:
+        small = [frame.resize(gif_size, Image.Resampling.LANCZOS) for frame in frames]
     palette = build_palette(small, colors)
+    quantize_dither = DITHER_MODES[dither]
     quantized = [
-        frame.quantize(palette=palette, dither=Image.Dither.FLOYDSTEINBERG) for frame in small
+        frame.quantize(palette=palette, dither=quantize_dither) for frame in small
     ]
     gif_path = out_dir / "hero-loop.gif"
     quantized[0].save(
@@ -344,6 +359,7 @@ def render(
         "gif_frames": len(quantized),
         "gif_duration_ms": frame_ms * len(quantized),
         "gif_colors": colors,
+        "gif_dither": dither,
         "layout": metrics,
     }
 
@@ -355,6 +371,14 @@ def main() -> int:
     parser.add_argument("--frame-ms", type=int, default=DEFAULT_FRAME_MS)
     parser.add_argument("--colors", type=int, default=DEFAULT_COLORS)
     parser.add_argument("--gif-width", type=int, default=GIF_SIZE[0])
+    parser.add_argument(
+        "--dither", choices=sorted(DITHER_MODES), default=DEFAULT_DITHER
+    )
+    parser.add_argument(
+        "--chromium",
+        default=os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH", ""),
+        help="Optional Chromium/Chrome executable path",
+    )
     args = parser.parse_args()
     result = render(
         args.out,
@@ -362,6 +386,8 @@ def main() -> int:
         frame_ms=args.frame_ms,
         colors=args.colors,
         gif_width=args.gif_width,
+        dither=args.dither,
+        executable_path=args.chromium or None,
     )
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0

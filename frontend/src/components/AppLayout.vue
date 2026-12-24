@@ -388,15 +388,15 @@ function onAuthExpired() {
     </a>
 
     <aside
-      class="hidden h-full shrink-0 overflow-hidden border-r border-line/60 bg-panel/90 transition-[width] duration-150 motion-reduce:transition-none md:block"
-      :class="railCollapsed ? 'md:w-16' : 'md:w-60'"
+      class="app-rail hidden h-full shrink-0 overflow-hidden border-r border-line/60 bg-panel/90 transition-[width] duration-150 motion-reduce:transition-none md:block"
+      :class="railCollapsed ? 'app-rail-collapsed md:w-16' : 'app-rail-expanded md:w-60'"
     >
       <AppRail :expanded="!railCollapsed" @toggle="toggleRail" />
     </aside>
 
     <aside
       v-if="showChatList"
-      class="hidden h-full w-[300px] shrink-0 border-r border-line/60 lg:block"
+      class="app-chat-list hidden h-full w-[300px] shrink-0 border-r border-line/60 lg:block"
       :aria-label="t('shell.conversations')"
     >
       <ChatListPane />

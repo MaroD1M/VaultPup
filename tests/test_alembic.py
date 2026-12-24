@@ -27,6 +27,7 @@ _KEY_TABLES = {
     "jobs",
     "sync_state",
     "share_links",
+    "collection_links",
     "settings",
     "secrets",
     "app_state",

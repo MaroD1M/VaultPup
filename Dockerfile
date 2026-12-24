@@ -14,7 +14,7 @@ RUN git init /src \
     && git fetch --depth 1 origin "${BOT_API_REF}" \
     && git checkout --detach FETCH_HEAD
 WORKDIR /src
-RUN git submodule update --init --recursive \
+RUN git submodule update --init --recursive --depth 1 \
     && mkdir build && cd build \
     && cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX:PATH=/usr/local .. \
     && cmake --build . --target install -j"$(nproc)"

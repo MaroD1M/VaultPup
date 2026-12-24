@@ -20,6 +20,12 @@ const router = createRouter({
       meta: { public: true },
     },
     {
+      path: "/c/:token",
+      name: "collect",
+      component: () => import("../views/CollectView.vue"),
+      meta: { public: true },
+    },
+    {
       path: "/",
       component: AppLayout,
       children: [
@@ -58,6 +64,7 @@ const router = createRouter({
 });
 
 router.beforeEach(async (to) => {
+  if (to.name === "share" || to.name === "collect") return true;
   let me;
   try {
     me = await api.me();
@@ -70,7 +77,6 @@ router.beforeEach(async (to) => {
   } catch {
     return true;
   }
-  if (to.name === "share") return true;
   if (!me.onboarded) return to.path === "/setup" ? true : "/setup";
   if (to.path === "/setup") return "/";
   if (!me.username && !to.meta.public) {

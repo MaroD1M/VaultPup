@@ -781,3 +781,172 @@ html[data-chat-wallpaper="custom"] .chat-stage::after {
 .viewport-height {
   height: var(--app-height, 100dvh);
 }
+
+.public-atmosphere {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.public-atmosphere::before {
+  position: absolute;
+  inset: -1px;
+  content: "";
+  background-image:
+    linear-gradient(to right, rgb(var(--color-fg) / 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(var(--color-fg) / 0.055) 1px, transparent 1px);
+  background-size: 48px 48px;
+  -webkit-mask-image: radial-gradient(ellipse 95% 82% at 50% 0%, #000 0%, transparent 72%);
+  mask-image: radial-gradient(ellipse 95% 82% at 50% 0%, #000 0%, transparent 72%);
+}
+
+.public-atmosphere::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background:
+    radial-gradient(44rem 30rem at 8% -10%, rgb(var(--color-accent) / 0.18), transparent 62%),
+    radial-gradient(36rem 26rem at 92% 6%, rgb(var(--color-focus) / 0.12), transparent 64%),
+    radial-gradient(48rem 32rem at 50% 118%, rgb(var(--color-accent) / 0.1), transparent 66%);
+}
+
+.public-brand {
+  animation: public-brand-in 640ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: left center;
+}
+
+.public-brand .brand-lockup__mark {
+  animation: public-mark-in 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.public-header {
+  background: rgb(var(--color-panel) / 0.78);
+  -webkit-backdrop-filter: blur(16px) saturate(1.1);
+  backdrop-filter: blur(16px) saturate(1.1);
+}
+
+.public-panel {
+  border-color: rgb(var(--color-line) / 0.55);
+  background: rgb(var(--color-panel) / 0.78);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.04) inset,
+    0 16px 40px -30px rgb(0 0 0 / 0.45);
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  backdrop-filter: blur(14px) saturate(1.1);
+}
+
+.public-state {
+  border: 1px solid rgb(var(--color-line) / 0.85);
+  border-radius: 1.25rem;
+  background: rgb(var(--color-panel) / 0.72);
+  box-shadow: 0 18px 48px -34px rgb(0 0 0 / 0.5);
+  -webkit-backdrop-filter: blur(16px) saturate(1.1);
+  backdrop-filter: blur(16px) saturate(1.1);
+}
+
+.public-lang-btn:focus-visible {
+  outline: 2px solid rgb(var(--color-focus));
+  outline-offset: 2px;
+}
+
+.public-state .input:focus {
+  border-color: rgb(var(--color-accent));
+  box-shadow: 0 0 0 3px rgb(var(--color-focus) / 0.22);
+}
+
+.public-panel a:focus-visible,
+.public-state a:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid rgb(var(--color-focus));
+  outline-offset: 2px;
+}
+
+html[data-theme="light"] .public-panel,
+html[data-theme="light"] .public-state {
+  background: rgb(var(--color-panel) / 0.76);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.8) inset,
+    0 16px 36px -28px rgb(var(--color-fg) / 0.32);
+}
+
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .public-header {
+    background: rgb(var(--color-panel));
+  }
+  .public-panel,
+  .public-state {
+    background: rgb(var(--color-panel));
+  }
+}
+
+@keyframes public-brand-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes public-mark-in {
+  from {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-brand,
+  .public-brand .brand-lockup__mark {
+    animation: none;
+  }
+}
+
+/* 响应式：低分辨率紧凑，高分辨率适度扩展内容宽度 */
+.public-container {
+  width: 100%;
+  max-width: 48rem;
+}
+
+@media (min-width: 1600px) {
+  .public-container {
+    max-width: 56rem;
+  }
+  .workspace-chat { max-width: 62rem; }
+  .workspace-feed { max-width: 74rem; }
+  .workspace-search { max-width: 68rem; }
+  .workspace-form { max-width: 66rem; }
+  .workspace-wide { max-width: 92rem; }
+  .app-rail.app-rail-expanded { width: 17rem; }
+  .app-rail.app-rail-collapsed { width: 4.25rem; }
+  .app-chat-list { width: 340px; }
+}
+
+@media (min-width: 2200px) {
+  .public-container {
+    max-width: 64rem;
+  }
+  .workspace-chat { max-width: 68rem; }
+  .workspace-feed { max-width: 82rem; }
+  .workspace-search { max-width: 76rem; }
+  .workspace-form { max-width: 72rem; }
+  .workspace-wide { max-width: 104rem; }
+  .app-rail.app-rail-expanded { width: 19rem; }
+  .app-rail.app-rail-collapsed { width: 4.5rem; }
+  .app-chat-list { width: 380px; }
+}
+
+@media (max-height: 640px) {
+  .public-main {
+    padding-top: 1rem;
+    padding-bottom: 1rem;
+  }
+}

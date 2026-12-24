@@ -7,7 +7,7 @@
 - 鉴权：登录后基于 `HttpOnly` + `SameSite=Lax` Cookie 会话（`vaultpup_session`）。
 - **CSRF（已实现）**：登录/引导成功后服务端下发 Cookie `vaultpup_csrf`；所有写操作
   （`POST` / `PUT` / `PATCH` / `DELETE`）需携带请求头 `X-CSRF-Token: <token>`。
-  `GET` / `HEAD` 免校验；`/api/login` 与 `/api/setup/*` 豁免。
+  `GET` / `HEAD` 免校验；`/api/login`、`/api/setup/*` 与公开收集提交 `/api/public/collect/*` 豁免。
 - 响应：JSON；错误采用 FastAPI 默认格式 `{"detail": "..."}`（不是 `{"error": {...}}`）。
 - 时间：ISO8601 UTC。
 - 分页：消息列表支持 `limit` + `cursor` 并返回 `next_cursor`；搜索使用 `limit` + `offset` + `next_offset`。
@@ -214,7 +214,7 @@
 | GET | `/api/reminders?status=pending|sent|all&limit=` | 提醒列表（含消息摘要） |
 | DELETE | `/api/reminders/{id}` | 删除提醒 |
 | POST | `/api/share` | 创建分享 `{"scope_type":"message|folder","scope_id":1,"expires_in":3600}` |
-| GET | `/api/share` | 分享列表 |
+| GET | `/api/share` | 分享列表（含状态、来源预览、来源可用性与汇总 `summary`） |
 | DELETE | `/api/share/{token}` | 撤销分享 |
 | GET | `/api/public/share/{token}` | **公开只读**：scope + messages（无效/过期/撤销→404） |
 | GET | `/api/public/share/{token}/media/{media_id}?thumb=` | **公开只读**媒体；校验 token 与 scope |
@@ -240,6 +240,11 @@
 | GET | `/api/local-thread-attachments/{id}` | 读取本地会话附件（`?thumb=1`） |
 | GET | `/api/local-search?q=` | 全局搜索本地会话消息 |
 | POST | `/api/share` | `scope_type` 支持 `message`、`folder`、`local_message`；公开页媒体统一走 `/api/public/share/{token}/media/{media_id}` |
+| POST / GET | `/api/collections` | 创建/列出本地会话收集链接（`GET` 支持 `thread_id` 过滤）；同一会话同时仅允许一个未过期链接；创建字段：`thread_id`、可选 `title/hint/expires_in/password/max_submissions/max_total_mb/allow_nickname` |
+| PATCH / DELETE | `/api/collections/{token}` | 暂停/恢复（`{"enabled":bool}`）或撤销收集链接；撤销不删除已收集内容 |
+| POST | `/api/collections/bulk-delete` | 批量删除收集链接（`{"tokens":[...]}`，最多 200） |
+| GET | `/api/public/collect/{token}` | **公开收集元数据**：标题/说明/限制与 `remaining_submissions`/`remaining_bytes`；密码错误 401，无效/暂停/过期 404，达到上限 410 |
+| POST | `/api/public/collect/{token}` | **公开匿名提交** multipart（`text`、`nickname`、`files`；需密码时带 `X-Collect-Password`）；只写不读，成功仅返回 `{"ok":true,"created_at":...}`，不返回已有内容、消息 ID 或媒体地址 |
 
 ## 5. 媒体
 
@@ -291,6 +296,7 @@ FastAPI 默认返回：
 | 403 | 尚未完成引导 / 安装令牌无效 / CSRF 校验失败 |
 | 404 | 资源不存在（消息、媒体、任务、规则、待审批项） |
 | 409 | 未完成引导时尝试登录 |
+| 410 | 收集链接已达到提交次数或容量上限 |
 | 500 | bot-api 重启失败等内部错误 |
 
 ## 10. 计划接口（未实现）

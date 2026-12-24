@@ -240,6 +240,7 @@ sqlite3 /path/to/data/db/vaultpup.db "VACUUM;"
 ## 9. 安全运维
 
 - 前置 Caddy/Nginx 做 HTTPS，仅暴露 8080。
+- 公开分享/收集接口按来源 IP 限流；反代与容器不在同一回环地址时，按 `.env.example` 设置可信 `FORWARDED_ALLOW_IPS`（如 `127.0.0.1,::1,172.18.0.1`），勿使用 `*`，否则所有访客可能共用代理 IP 限流额度。
 - 修改默认密码。
 - 定期 `pip-audit` / 镜像漏洞扫描。
 - 日志脱敏检查：确保 token/密码未入日志；uvicorn/bot-api 日志分别在 `/data/logs/uvicorn.log`、`/data/logs/bot-api.log`；设置页可站内只读查看 uvicorn/bot-api/supervisord 最近日志。

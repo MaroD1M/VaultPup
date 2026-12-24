@@ -6,7 +6,7 @@ import { getAvatarAvailability, setAvatarAvailability } from "../lib/avatar-cach
 
 const props = withDefaults(
   defineProps<{
-    kind: "chat" | "user" | "profile";
+    kind: "chat" | "user" | "profile" | "guest";
     id: number | string;
     name?: string | null;
     size?: number;
@@ -21,7 +21,9 @@ const available = ref<boolean | null>(null);
 const imageSrc = computed(
   () =>
     props.src ||
-    (props.kind === "profile" ? "" : `/api/avatars/${props.kind}/${props.id}`),
+    (props.kind === "profile" || props.kind === "guest"
+      ? ""
+      : `/api/avatars/${props.kind}/${props.id}`),
 );
 
 async function probe() {
@@ -31,7 +33,7 @@ async function probe() {
     available.value = true;
     return;
   }
-  if (props.kind === "profile") {
+  if (props.kind === "profile" || props.kind === "guest") {
     available.value = false;
     return;
   }

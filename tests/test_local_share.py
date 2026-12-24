@@ -68,6 +68,15 @@ def test_local_message_share_payload_and_media():
     assert media.status_code == 200
     assert media.content == b"local share"
 
+    listing = share_repo.list_shares()
+    assert listing["summary"]["total"] == 1
+    preview = listing["items"][0]["preview"]
+    assert listing["items"][0]["source_available"] is True
+    assert preview["text"] == "本地分享内容"
+    assert preview["author"] == "admin"
+    assert preview["attachment_count"] == 1
+    assert preview["thread_id"] is not None
+
 
 def test_local_message_share_rejects_missing_scope():
     try:

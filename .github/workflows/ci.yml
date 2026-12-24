@@ -39,7 +39,9 @@ jobs:
         run: mypy src/vaultpup
 
       - name: Audit dependencies
-        run: pip-audit --progress-spinner off
+        # CVE-2026-137940 (Pillow ImageMath INT32 divide/mod overflow) has no fixed release yet;
+        # VaultPup does not call ImageMath. Re-evaluate/remove this exception when Pillow ships a fix.
+        run: pip-audit --progress-spinner off --ignore-vuln CVE-2026-137940
 
       - name: Compile sources
         run: python -m compileall -q src tests

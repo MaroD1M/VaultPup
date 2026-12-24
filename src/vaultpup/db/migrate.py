@@ -52,6 +52,15 @@ _COLUMN_UPGRADES: dict[str, dict[str, dict]] = {
         "view_count": {"type": "integer"},
         "last_viewed_at": {"type": "text"},
     },
+    "local_thread_messages": {
+        "origin": {
+            "type": "string",
+            "length": 16,
+            "not_null": True,
+            "default": "'local'",
+        },
+        "collection_token": {"type": "string", "length": 64},
+    },
 }
 
 _MEDIA_GROUP_INDEX = (
@@ -73,7 +82,9 @@ def _column_type_sql(spec: dict) -> str:
     if kind == "text":
         return "TEXT"
     if kind == "string":
-        return f"VARCHAR({spec['length']})"
+        default = f" DEFAULT {spec['default']}" if spec.get("default") else ""
+        not_null = " NOT NULL" if spec.get("not_null") else ""
+        return f"VARCHAR({spec['length']}){default}{not_null}"
     if kind == "boolean":
         return "INTEGER NOT NULL DEFAULT 0"
     raise ValueError(f"unsupported column type: {kind}")

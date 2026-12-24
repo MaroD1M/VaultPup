@@ -13,14 +13,3 @@ services:
       - "8080:8080"
     volumes:
       - ${VAULTPUP_DATA_DIR_HOST:-./data}:/data
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 40s
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"

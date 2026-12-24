@@ -81,6 +81,7 @@ def _seed(data_dir: Path) -> int:
     from vaultpup.db.migrate import upgrade
     from vaultpup.db.models import (
         AuditLog,
+        CollectionLink,
         Job,
         LocalThread,
         LocalThreadAttachment,
@@ -285,6 +286,21 @@ def _seed(data_dir: Path) -> int:
         db.add(thread)
         db.flush()
         db.add(
+            CollectionLink(
+                token="visual-collection-link-token-2026",
+                thread_id=thread.id,
+                title="Content collection",
+                hint="Submit text, images, or files for the local archive.",
+                enabled=True,
+                allow_nickname=True,
+                max_submissions=200,
+                max_total_mb=1024,
+                submission_count=0,
+                submitted_bytes=0,
+                created_at=BASE_TIME,
+            )
+        )
+        db.add(
             LocalThreadMessage(
                 thread_id=thread.id,
                 author=ADMIN_USER,
@@ -330,6 +346,8 @@ CASES = [
     ("desktop-dark-settings", 1440, 900, "dark", "/settings", None),
     ("desktop-dark-detail", 1440, 900, "dark", "detail", None),
     ("desktop-dark-local", 1440, 900, "dark", "/local", None),
+    ("desktop-dark-library-shares", 1440, 900, "dark", "/library", "shares"),
+    ("desktop-dark-collect", 1440, 900, "dark", "/c/visual-collection-link-token-2026", None),
     ("desktop-light-overview", 1440, 900, "light", "/", None),
     ("desktop-light-messages", 1440, 900, "light", "/messages", None),
     ("desktop-light-chat", 1440, 900, "light", f"/chat/{CHAT_ID}", None),
@@ -347,6 +365,14 @@ CASES = [
     ("mobile-light-chat", 390, 844, "light", f"/chat/{CHAT_ID}", None),
     ("mobile-light-local", 390, 844, "light", "/local", None),
 ]
+
+
+def _launch_chromium(playwright, args: list[str]):
+    kwargs: dict = {"headless": True, "args": args}
+    executable = os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH")
+    if executable:
+        kwargs["executable_path"] = executable
+    return playwright.chromium.launch(**kwargs)
 
 
 def _login(page) -> None:
@@ -369,6 +395,9 @@ def _prepare_page(page, message_id: int, route: str, action: str | None) -> None
     elif action == "nav":
         page.get_by_role("button", name="Open navigation", exact=True).click()
         page.wait_for_timeout(300)
+    elif action == "shares":
+        page.get_by_role("button", name="Shares", exact=True).click()
+        page.wait_for_timeout(500)
     page.evaluate(
         """
         () => {
@@ -438,9 +467,9 @@ def _run_browser(base: str, message_id: int, artifacts: Path, *, update: bool, t
     baseline_dir.mkdir(parents=True, exist_ok=True)
     failed = 0
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(
-            headless=True,
-            args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--font-render-hinting=none"],
+        browser = _launch_chromium(
+            playwright,
+            ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--font-render-hinting=none"],
         )
         for name, width, height, theme, route, action in CASES:
             context = browser.new_context(
@@ -505,9 +534,9 @@ def _keyboard_checks(base: str, message_id: int) -> None:
 
     checks: list[tuple[str, bool]] = []
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(
-            headless=True,
-            args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
+        browser = _launch_chromium(
+            playwright,
+            ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
         )
         context = browser.new_context(
             viewport={"width": 1440, "height": 900},

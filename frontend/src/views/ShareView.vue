@@ -10,11 +10,11 @@ import AppButton from "../components/ui/AppButton.vue";
 import AppIcon from "../components/ui/AppIcon.vue";
 import EmptyState from "../components/ui/EmptyState.vue";
 import ListSkeleton from "../components/ui/ListSkeleton.vue";
-import BrandLockup from "../components/brand/BrandLockup.vue";
+import PublicShell from "../components/PublicShell.vue";
 import ShareMediaGallery from "../components/share/ShareMediaGallery.vue";
 
 const route = useRoute();
-const { t, locale, setLocale } = useI18n();
+const { t } = useI18n();
 
 const loading = ref(true);
 const failed = ref(false);
@@ -143,46 +143,14 @@ watch(token, load, { immediate: true });
 </script>
 
 <template>
-  <div class="safe-frame relative isolate min-h-full overflow-hidden bg-bg text-fg">
-    <div class="auth-atmosphere" aria-hidden="true"></div>
-
-    <header class="share-header relative z-10 border-b border-line/50">
-      <div class="mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-4 py-3">
-        <span class="auth-brand inline-flex">
-          <BrandLockup :size="22" compact />
-        </span>
-        <span class="chip px-2 py-0 text-caption">{{ t("share.readOnly") }}</span>
-        <div class="ml-auto flex items-center gap-1 rounded-lg bg-panel2 p-1" :aria-label="t('nav.language')">
-          <button
-            type="button"
-            class="share-lang-btn rounded-md px-2 py-1 text-meta transition-colors"
-            :class="locale === 'zh' ? 'bg-panel text-fg shadow-sm' : 'text-muted hover:text-fg'"
-            :aria-pressed="locale === 'zh'"
-            @click="setLocale('zh')"
-          >
-            中文
-          </button>
-          <button
-            type="button"
-            class="share-lang-btn rounded-md px-2 py-1 text-meta transition-colors"
-            :class="locale === 'en' ? 'bg-panel text-fg shadow-sm' : 'text-muted hover:text-fg'"
-            :aria-pressed="locale === 'en'"
-            @click="setLocale('en')"
-          >
-            EN
-          </button>
-        </div>
-      </div>
-    </header>
-
-    <main class="relative z-10 mx-auto max-w-3xl px-4 py-8">
+  <PublicShell :label="t('share.readOnly')">
       <div v-if="loading" class="mx-auto max-w-2xl">
         <ListSkeleton variant="rows" :count="3" :label="t('common.loading')" />
       </div>
 
       <EmptyState
         v-else-if="locked"
-        class="share-state"
+        class="public-state"
         icon="lock"
         :title="t('share.passwordTitle')"
         :hint="t('share.passwordHint')"
@@ -205,7 +173,7 @@ watch(token, load, { immediate: true });
 
       <EmptyState
         v-else-if="failed || !data"
-        class="share-state"
+        class="public-state"
         icon="lock"
         :title="t('share.expiredTitle')"
         :hint="failedText || t('share.expiredHint')"
@@ -224,7 +192,7 @@ watch(token, load, { immediate: true });
 
         <section
           v-if="shareMedia.length"
-          class="share-panel mb-5 rounded-2xl border border-line/60 px-4 py-4"
+          class="public-panel mb-5 rounded-2xl border border-line/60 px-4 py-4"
           :aria-label="t('share.galleryTitle')"
         >
           <div class="mb-2 flex flex-wrap items-center gap-2">
@@ -309,7 +277,7 @@ watch(token, load, { immediate: true });
 
         <EmptyState
           v-if="data.messages.length === 0"
-          class="share-state"
+          class="public-state"
           icon="share"
           :title="t('share.emptyShare')"
         />
@@ -318,7 +286,7 @@ watch(token, load, { immediate: true });
           <article
             v-for="m in data.messages"
             :key="m.id"
-            class="share-panel rounded-2xl rounded-tl-lg border border-line/60 px-4 py-3.5"
+            class="public-panel rounded-2xl rounded-tl-lg border border-line/60 px-4 py-3.5"
           >
             <div
               v-if="m.reply_to_message_id || m.is_topic_message"
@@ -407,141 +375,13 @@ watch(token, load, { immediate: true });
           </article>
         </div>
       </template>
-    </main>
 
-    <ShareMediaGallery
-      :open="galleryOpen"
-      :items="shareMedia"
-      @close="galleryOpen = false"
-    />
-  </div>
+    <template #overlay>
+      <ShareMediaGallery
+        :open="galleryOpen"
+        :items="shareMedia"
+        @close="galleryOpen = false"
+      />
+    </template>
+  </PublicShell>
 </template>
-
-<style scoped>
-.auth-atmosphere {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.auth-atmosphere::before {
-  position: absolute;
-  inset: -1px;
-  content: "";
-  background-image:
-    linear-gradient(to right, rgb(var(--color-fg) / 0.055) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(var(--color-fg) / 0.055) 1px, transparent 1px);
-  background-size: 48px 48px;
-  -webkit-mask-image: radial-gradient(ellipse 95% 82% at 50% 0%, #000 0%, transparent 72%);
-  mask-image: radial-gradient(ellipse 95% 82% at 50% 0%, #000 0%, transparent 72%);
-}
-
-.auth-atmosphere::after {
-  position: absolute;
-  inset: 0;
-  content: "";
-  background:
-    radial-gradient(44rem 30rem at 8% -10%, rgb(var(--color-accent) / 0.18), transparent 62%),
-    radial-gradient(36rem 26rem at 92% 6%, rgb(var(--color-focus) / 0.12), transparent 64%),
-    radial-gradient(48rem 32rem at 50% 118%, rgb(var(--color-accent) / 0.1), transparent 66%);
-}
-
-.auth-brand {
-  animation: auth-brand-in 640ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  transform-origin: left center;
-}
-
-.auth-brand :deep(.brand-lockup__mark) {
-  animation: auth-mark-in 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.share-header {
-  background: rgb(var(--color-panel) / 0.78);
-  -webkit-backdrop-filter: blur(16px) saturate(1.1);
-  backdrop-filter: blur(16px) saturate(1.1);
-}
-
-.share-panel {
-  border-color: rgb(var(--color-line) / 0.55);
-  background: rgb(var(--color-panel) / 0.78);
-  box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.04) inset,
-    0 16px 40px -30px rgb(0 0 0 / 0.45);
-  -webkit-backdrop-filter: blur(14px) saturate(1.1);
-  backdrop-filter: blur(14px) saturate(1.1);
-}
-
-.share-state {
-  border: 1px solid rgb(var(--color-line) / 0.85);
-  border-radius: 1.25rem;
-  background: rgb(var(--color-panel) / 0.72);
-  box-shadow: 0 18px 48px -34px rgb(0 0 0 / 0.5);
-  -webkit-backdrop-filter: blur(16px) saturate(1.1);
-  backdrop-filter: blur(16px) saturate(1.1);
-}
-
-.share-lang-btn:focus-visible {
-  outline: 2px solid rgb(var(--color-focus));
-  outline-offset: 2px;
-}
-
-.share-state :deep(.input:focus) {
-  border-color: rgb(var(--color-accent));
-  box-shadow: 0 0 0 3px rgb(var(--color-focus) / 0.22);
-}
-
-main :deep(a:focus-visible) {
-  border-radius: 4px;
-  outline: 2px solid rgb(var(--color-focus));
-  outline-offset: 2px;
-}
-
-html[data-theme="light"] .share-panel,
-html[data-theme="light"] .share-state {
-  background: rgb(var(--color-panel) / 0.76);
-  box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.8) inset,
-    0 16px 36px -28px rgb(var(--color-fg) / 0.32);
-}
-
-@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  .share-header {
-    background: rgb(var(--color-panel));
-  }
-  .share-panel,
-  .share-state {
-    background: rgb(var(--color-panel));
-  }
-}
-
-@keyframes auth-brand-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes auth-mark-in {
-  from {
-    opacity: 0;
-    transform: scale(0.72);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .auth-brand,
-  .auth-brand :deep(.brand-lockup__mark) {
-    animation: none;
-  }
-}
-</style>

@@ -197,6 +197,54 @@ def test_public_read_message_and_folder(auth_client: TestClient, public_client: 
     assert [m["id"] for m in single["messages"]] == [first]
 
 
+def test_share_list_preview_status_and_summary(auth_client: TestClient):
+    long_text = "preview " * 40
+    message_id, _ = _message(long_text)
+    folder = org_repo.create_folder("资料夹")
+    first, _ = _message("folder one")
+    second, _ = _message("folder two")
+    org_repo.add_messages_to_folder(folder["id"], [first, second])
+    deleted_message, _ = _message("gone")
+    with session_scope() as db:
+        db.get(Message, deleted_message).is_deleted = True
+
+    active = _create_share(auth_client, "message", message_id)
+    folder_share = _create_share(auth_client, "folder", folder["id"])
+    gone = _create_share(auth_client, "message", deleted_message)
+    expired = _create_share(auth_client, "message", message_id)
+    with session_scope() as db:
+        db.get(ShareLink, expired["token"]).expires_at = utcnow() - timedelta(seconds=1)
+
+    payload = auth_client.get("/api/share").json()
+    items = {item["token"]: item for item in payload["items"]}
+    assert payload["summary"] == {"total": 4, "active": 3, "expired": 1, "views": 0}
+
+    message_item = items[active["token"]]
+    assert message_item["status"] == "active"
+    assert message_item["source_available"] is True
+    preview = message_item["preview"]
+    assert preview["content_type"] == "text"
+    assert preview["text"].startswith("preview preview")
+    assert preview["text"].endswith("…")
+    assert len(preview["text"]) <= 160
+    assert preview["date"] is not None
+
+    folder_item = items[folder_share["token"]]
+    assert folder_item["status"] == "active"
+    assert folder_item["source_available"] is True
+    assert folder_item["preview"] == {"name": "资料夹", "message_count": 2}
+
+    gone_item = items[gone["token"]]
+    assert gone_item["status"] == "active"
+    assert gone_item["source_available"] is False
+    assert gone_item["preview"] is None
+
+    expired_item = items[expired["token"]]
+    assert expired_item["status"] == "expired"
+    assert expired_item["source_available"] is True
+    assert expired_item["preview"]["text"].startswith("preview preview")
+
+
 def test_share_password_and_view_count(
     auth_client: TestClient, public_client: TestClient, tmp_path
 ):
@@ -231,9 +279,11 @@ def test_share_password_and_view_count(
         ).status_code
         == 200
     )
-    items = auth_client.get("/api/share").json()["items"]
+    payload = auth_client.get("/api/share").json()
+    items = payload["items"]
     assert items[0]["view_count"] == 1
     assert items[0]["last_viewed_at"] is not None
+    assert payload["summary"]["views"] == 1
 
 
 def test_public_expired_invalid_and_revoked(

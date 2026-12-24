@@ -21,14 +21,3 @@ services:
       - "8080:8080"          # Web/API；8081 仅在容器内部，不对外
     volumes:
       - ./data:/data         # 数据库、媒体、会话、日志、备份
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 40s
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"

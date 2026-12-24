@@ -44,13 +44,14 @@
 - 默认单用户；用户名/密码登录，密码使用 **scrypt** 哈希（当前实现）。
 - 会话 Cookie：`HttpOnly`、`SameSite=Lax`（`Secure` 在反代 HTTPS 时由部署层保证）。
 - **CSRF（已实现）**：服务端下发 Cookie `vaultpup_csrf`，写操作（`POST/PUT/PATCH/DELETE`）需带请求头
-  `X-CSRF-Token`；`GET/HEAD` 免校验；`/api/login` 与 `/api/setup/*` 豁免。详见 `manual/api.md`。
+  `X-CSRF-Token`；`GET/HEAD` 免校验；`/api/login`、`/api/setup/*` 与公开收集提交 `/api/public/collect/*` 豁免。详见 `manual/api.md`。
 - 失败登录限速：5 次/分钟/IP + 用户名，命中返回 429；成功登录清空计数。
 
 ### 3.2 授权
 
 - 资源级校验：媒体/任务/规则等接口均需登录。
 - 分享：高熵 token、可过期/撤销；公开只读接口校验 scope，媒体访问同样校验 token 与归属；`/s/{token}` 页只读。
+- 收集：独立 `collection_links` 表与 `/api/public/collect/{token}` 只写接口；不返回已有内容/附件地址，成功响应不暴露内部消息 ID；同线程仅一个未过期链接；支持可选密码、有效期、提交次数/总容量配额与暂停/撤销；按 IP+token 限流，审计失败不影响已提交内容；删除收集消息回退配额。
 
 ### 3.3 输入与输出
 
@@ -83,6 +84,7 @@
 - 建议宿主机启用磁盘加密（LUKS 等）。
 - 备份文件加密后存放；`encryption.key`、数据库、媒体都需纳入备份策略。
 - 本地消息软删除：`DELETE /api/messages/{id}` 移入回收站；永久删除时才清理无引用媒体/缩略图与消息分享链接，**不影响 Telegram 原消息**。
+- 公开收集附件仍保存在 `/data/local`；不提供匿名读取，仅管理员登录后可在本地会话查看/下载。
 
 ## 5. 运维安全清单
 

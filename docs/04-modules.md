@@ -15,7 +15,8 @@ src/vaultpup/
 │   ├── search.py           # FTS5/LIKE 全文检索
 │   ├── org_repo.py         # 标签/文件夹/收藏/备注
 │   ├── reminders.py        # 提醒 CRUD/到期查询
-│   ├── share_repo.py       # 分享令牌/公开读取/媒体范围
+│   ├── share_repo.py       # 分享令牌/公开读取/媒体范围/列表预览与汇总
+│   ├── collection_repo.py  # 本地会话收集链接 CRUD、公开提交与配额
 │   ├── custom_emojis.py    # 自定义表情缓存
 │   ├── avatars.py          # Telegram 头像缓存
 │   ├── users.py            # Web 账户资料/会话版本
@@ -53,6 +54,8 @@ src/vaultpup/
 │   ├── reminder_routes.py  # /api/messages/{id}/reminder, /api/reminders
 │   ├── custom_emoji_routes.py # /api/custom-emoji/{id}
 │   ├── share_routes.py     # /api/share + /api/public/share/*
+│   ├── collection_routes.py # /api/collections* + /api/public/collect/*
+│   ├── local_storage.py    # 本地会话/收集附件统一落盘、限额、缩略图与清理
 │   ├── csrf.py             # 双提交 CSRF 中间件
 │   ├── views.py            # 无 dist 时的占位页
 │   └── ws.py               # WebSocket 实时推送（进程内广播 Hub）
@@ -204,7 +207,8 @@ async def on_message(msg: aiogram.types.Message) -> None: ...
 
 ### 3.8 `web/` 与 `db/repository.py`
 
-- 已实现页面/路由：概览（`/`）、消息流（`/messages`）、来源会话（`/chat/{id}`）、本地会话（`/local`）、搜索、整理、回收站、访问控制、任务、设置、消息详情（`/message/{id}`、`/m/{id}`）、公开分享（`/s/{token}`）、引导/登录。
+- 已实现页面/路由：概览（`/`）、消息流（`/messages`）、来源会话（`/chat/{id}`）、本地会话（`/local`）、搜索、整理、回收站、访问控制、任务、设置、消息详情（`/message/{id}`、`/m/{id}`）、公开分享（`/s/{token}`）、公开收集（`/c/{token}`）、引导/登录。
+- 前端公共页：`PublicShell.vue` 统一 `/s/` 与 `/c/` 头部、背景、语言切换；`ShareStatusMeta`/`CollectionStatusMeta` 复用状态徽标；`CollectionLinkPanel` 负责本地会话收集链接创建/暂停/恢复/撤销。
 - 账户与外观：`/api/me/*` 管理账户资料/密码/头像；`/api/appearance*` 同步壁纸与外观参数；本地回复/会话在 `/api/local-*`，本地消息支持公开分享（`scope_type=local_message`）。
 - 媒体路由：`/media/{media_id}`（鉴权后直接返回文件或缩略图）；贴纸按转码产物返回。
 - 搜索（已实现）：`db/search.py`（FTS5 trigram / LIKE 回退）；`GET /api/search` 支持 offset/type/chat_id；保存搜索 + 批量收藏/标签/文件夹/删除/JSON 导出。
@@ -213,6 +217,7 @@ async def on_message(msg: aiogram.types.Message) -> None: ...
   文件夹 PATCH 重命名/移动；前端 `/library` 与消息详情模态。
 - 提醒（已实现）：`db/reminders.py` + `/api/reminders`，runtime 30s 调度通知管理员；详情/Library UI。
 - 分享（已实现）：`db/share_repo.py` + `/api/share` 与公开 `/api/public/share/{token}`；前端 `/s/{token}` 页。
+- 收集（已实现）：`db/collection_repo.py` + `/api/collections*` 与公开 `/api/public/collect/{token}`；前端 `/c/{token}` 页；提交内容写入本地会话并记录 `origin=collection`。
 - 自定义表情（已实现）：`db/custom_emojis.py` + `/api/custom-emoji/{id}`；实体入队下载、前端 RichText 渲染。
 - 消息列表（已实现）：`GET /api/messages?limit=&cursor=&chat_id=` 按 id 倒序增量加载；`GET /api/chats` 返回来源聊天聚合。
 - 通知（已实现）：`notify_admin_on_ingest` bot 回执。

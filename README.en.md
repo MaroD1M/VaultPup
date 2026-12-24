@@ -16,7 +16,7 @@ chat-style workspace. **One container · SQLite + local files · no external dat
 - 🐳 **One image / Bot-only**: Bot API with optional Local Bot API; backend, frontend and migrations in one container.
 - 💬 **Chat workspace**: chat list, message stream, info drawer, media lightbox/audio player, mobile navigation and PWA.
 - 🔎 **Archive & search**: FTS5 full-text search, tags/folders/favorites/notes/reminders, trash & undo, JSON/HTML/ZIP export.
-- 🗂️ **Local replies & chats**: inline comment-style replies, `/local` chats, attachments, inline editing and read-only sharing.
+- 🗂️ **Local replies & chats**: inline comment-style replies, `/local` chats, attachments, inline editing, read-only sharing and **public collection links** (`/c/{token}` write-only intake with optional password/expiry/quota and clipboard paste for images and files).
 - 🔐 **Access & recovery**: single admin, allowlist/approval/security watch, audit log, encrypted backup and restore.
 - 🎨 **Synced appearance**: dark/light themes, self-hosted fonts, wallpaper library and cross-device sync.
 
@@ -31,6 +31,10 @@ chat-style workspace. **One container · SQLite + local files · no external dat
 <p align="center">
   <img src="docs/screenshots/local.png" alt="Local chat" width="49%">
   <img src="docs/screenshots/search.png" alt="Search" width="49%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/collect.png" alt="Public collection page" width="49%">
+  <img src="docs/screenshots/library-shares.png" alt="Share and collection link management" width="49%">
 </p>
 
 <details>
@@ -76,17 +80,6 @@ services:
       - "8080:8080"
     volumes:
       - ./data:/data
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 40s
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
 ```
 
 Save as `docker-compose.yml` and run:
@@ -110,7 +103,7 @@ First start:
 Pin a version and data directory:
 
 ```bash
-VAULTPUP_IMAGE=ghcr.io/marod1m/vaultpup:0.1.1 \
+VAULTPUP_IMAGE=ghcr.io/marod1m/vaultpup:0.1.2 \
 VAULTPUP_DATA_DIR_HOST=./data \
 docker compose -f docker-compose.nas.yml up -d
 ```

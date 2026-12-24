@@ -1,0 +1,20 @@
+- banner:
+  - img "VaultPup"
+  - text: Collection link
+  - button "中文"
+  - button "EN" [pressed]
+- main:
+  - text: Collection link Never expires · Up to 10 files · Max <size> per file · Max <size> total · 200 submissions left · Remaining capacity <size>
+  - heading "Content collection" [level=1]
+  - paragraph: Submit text, images, or files for the local archive.
+  - text: Text
+  - textbox "Text":
+    - /placeholder: Enter text to submit…
+  - text: Name (optional)
+  - textbox "Name (optional)":
+    - /placeholder: Let the collector know who submitted
+  - text: Images or files
+  - button "Choose files"
+  - button "Choose files"
+  - paragraph: You can also paste images or files from the clipboard (Ctrl/Cmd+V).
+  - button "Submit"

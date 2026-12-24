@@ -49,7 +49,7 @@ def create_share(body: dict[str, Any]) -> dict:
 
 @router.get("/share")
 def list_shares() -> dict:
-    return {"items": share_repo.list_shares()}
+    return share_repo.list_shares()
 
 
 @router.delete("/share/{token}")
