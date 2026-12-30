@@ -49,14 +49,15 @@
 
 ## 6. 发布自检
 
-### 0.1.3（2026-12-30，待发布）
+### 0.1.3（2026-12-30，已发布）
 
 - 版本一致：`pyproject.toml`、`src/vaultpup/__init__.py`、`src/vaultpup/web/app.py`、`frontend/package.json`、`frontend/package-lock.json`、`CHANGELOG.md` 与部署示例均为 `0.1.3`。
 - 新增能力：本地会话/本地消息/本地回复软删除与回收站（恢复、永久删除、保留期清理、收集配额重算、附件与分享/收集链接可用性）；搜索页支持「全部 / 消息流 / 本地会话」范围合并检索、作者别名与附件文件名检索、保存搜索范围；整理页缓存与静默刷新；本地删除撤销、深链旧消息加载；回收站类型筛选/关键词搜索/分页；关于页许可证与第三方声明 HTML 页；离线文档静态页。
 - 数据迁移：`0023_local_trash` 为本地会话/消息/回复增加 `is_deleted`/`deleted_at`；`0024_local_trash_indexes` 增加回收站与活跃消息查询索引。
 - UI/可访问性：搜索状态同步路由 query、移动端筛选与触控细节优化、Toast 撤销操作、整理页分栏 `tablist` 与搜索范围 `radiogroup` 键盘支持。
 - 验证：后端 479 项测试、ruff、mypy、前端构建通过；搜索/整理/回收站视觉基线已更新，当前环境其余页面存在浏览器/字体渲染差异（非代码回归）。
-- 本地镜像：当前环境无 Docker，基于 0.1.2 linux/amd64 运行时镜像做 OCI 层更新生成 `dist/vaultpup-0.1.3-amd64.tar` / `.tar.gz` 与 `dist/vaultpup-local.tar`，已核对应用版本、迁移、法律页与离线文档。
+- 本地镜像：当前环境无 Docker，基于 0.1.2 linux/amd64 运行时镜像做 OCI 层更新生成 `dist/vaultpup-0.1.3-amd64.tar` / `.tar.gz` 与 `dist/vaultpup-local.tar`，已核对应用版本、迁移、法律页与离线文档；同时修复迁移 0023 在旧容器占用时可能触发表锁的问题（原生 ADD COLUMN + 幂等重试 + busy_timeout 30s）。
+- 远端：`main`（`d8db656`）与 tag `v0.1.3` 已推送；CI、E2E Smoke、Docker Image Actions 全部通过；GHCR 已发布 `0.1.3` / `0.1` / `latest`（digest `sha256:fa2ac88187354cd33762d31c3591951ee350574a217f2c84a0dfca341a2f8d58`，linux/amd64）；GitHub Release `v0.1.3` 已创建并设为 latest。
 - 边界：真实 Telegram / Local Bot API 与群晖实机导入仍需按 `docs/verification-runbook.md` 验收。
 
 ### 0.1.2（2026-12-24，已发布）
