@@ -76,7 +76,7 @@ def _prepare(page, message_id: int, route: str, action: str | None) -> None:
         page.get_by_role("button", name="Open navigation", exact=True).click()
         page.wait_for_timeout(300)
     elif action == "shares":
-        page.get_by_role("button", name="Shares", exact=True).click()
+        page.get_by_role("tab", name="Shares", exact=True).click()
         page.wait_for_timeout(500)
     if action == "menu":
         _normalize_scroll(page)

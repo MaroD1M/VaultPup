@@ -396,7 +396,7 @@ def _prepare_page(page, message_id: int, route: str, action: str | None) -> None
         page.get_by_role("button", name="Open navigation", exact=True).click()
         page.wait_for_timeout(300)
     elif action == "shares":
-        page.get_by_role("button", name="Shares", exact=True).click()
+        page.get_by_role("tab", name="Shares", exact=True).click()
         page.wait_for_timeout(500)
     page.evaluate(
         """
@@ -460,7 +460,15 @@ def _stabilize_db(data_dir: Path) -> None:
         conn.close()
 
 
-def _run_browser(base: str, message_id: int, artifacts: Path, *, update: bool, threshold: float) -> None:
+def _run_browser(
+    base: str,
+    message_id: int,
+    artifacts: Path,
+    *,
+    update: bool,
+    threshold: float,
+    only: set[str] | None = None,
+) -> None:
     from playwright.sync_api import sync_playwright
 
     baseline_dir = BASELINE_DIR
@@ -472,6 +480,8 @@ def _run_browser(base: str, message_id: int, artifacts: Path, *, update: bool, t
             ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--font-render-hinting=none"],
         )
         for name, width, height, theme, route, action in CASES:
+            if only and name not in only:
+                continue
             context = browser.new_context(
                 viewport={"width": width, "height": height},
                 device_scale_factor=1,
@@ -596,6 +606,7 @@ def main() -> int:
     parser.add_argument("--artifacts", default=os.environ.get("VAULTPUP_VISUAL_ARTIFACTS", ""))
     parser.add_argument("--timeout", type=float, default=40)
     parser.add_argument("--threshold", type=float, default=0.0035, help="allowed changed-pixel ratio")
+    parser.add_argument("--case", action="append", default=[], help="only run named case(s)")
     args = parser.parse_args()
 
     artifacts = Path(args.artifacts) if args.artifacts else Path(tempfile.mkdtemp(prefix="vaultpup-visual-artifacts-"))
@@ -610,7 +621,14 @@ def main() -> int:
         proc, log_file, log_path = _start_server(data_dir, port, artifacts, args.timeout)
         _stabilize_db(data_dir)
         BASE_URL = f"http://127.0.0.1:{port}"
-        _run_browser(BASE_URL, message_id, artifacts, update=args.update, threshold=args.threshold)
+        _run_browser(
+            BASE_URL,
+            message_id,
+            artifacts,
+            update=args.update,
+            threshold=args.threshold,
+            only=set(args.case) if args.case else None,
+        )
         _keyboard_checks(BASE_URL, message_id)
     except Exception:
         traceback.print_exc()

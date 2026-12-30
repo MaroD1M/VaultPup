@@ -174,7 +174,7 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/search?q=&limit=&offset=&type=&chat_id=&date_from=&date_to=&sender=&tag_id=&folder_id=&has_media=` | 全文搜索 + 分页/过滤；`q` 支持 `from:/type:/has:/before:/after:/tag:/folder:/chat:` 与引号；返回 `next_offset` 与 `warnings` |
+| GET | `/api/search?q=&limit=&offset=&scope=&type=&chat_id=&date_from=&date_to=&sender=&tag_id=&folder_id=&has_media=` | 全文搜索 + 分页/过滤；`scope=all|source|local`（默认 `all`）控制是否合并本地会话消息；`q` 支持 `from:/type:/has:/before:/after:/tag:/folder:/chat:` 与引号；本地结果带 `kind=local_message` 与 `thread_id`/`thread_title`；返回 `next_offset` 与 `warnings` |
 | GET | `/api/messages/{id}` | 消息详情 + `tags` / `is_favorite` / `note` / 本地编辑标记 |
 | PATCH | `/api/messages/{id}/content` | `{text?, caption?}` 本地编辑正文/说明（保留原文与 revision） |
 | POST | `/api/messages/{id}/revert` | 恢复本地编辑前的原文 |
@@ -183,7 +183,7 @@
 | DELETE | `/api/messages/{id}` | 移入回收站（软删除） |
 | POST | `/api/messages/{id}/restore` | 从回收站恢复 |
 | DELETE | `/api/messages/{id}/purge` | 永久删除并清理媒体/分享 |
-| GET | `/api/trash?limit=` | 回收站列表 |
+| GET | `/api/trash?limit=&offset=&q=` | 来源消息回收站列表（分页/关键词） |
 | POST | `/api/messages/bulk/favorite` | `{ids,favorite}` 批量收藏/取消 |
 | POST | `/api/messages/bulk/tags` | `{ids,tag}` 批量加标签 |
 | POST | `/api/messages/bulk/folders` | `{ids,folder_id}` 批量加入文件夹 |
@@ -229,16 +229,23 @@
 |---|---|---|
 | GET/POST | `/api/messages/{id}/local-replies` | 列出/创建 JSON 本地回复（multipart 上传为 `/local-replies/upload`） |
 | GET | `/api/local-replies?message_ids=1,2` | 批量读取消息的本地回复（含作者显示名/头像） |
-| DELETE | `/api/local-replies/{id}` | 删除本地回复及附件 |
+| DELETE | `/api/local-replies/{id}` | 本地回复移入回收站（软删除） |
+| POST | `/api/local-replies/{id}/restore` | 从回收站恢复本地回复 |
+| DELETE | `/api/local-replies/{id}/purge` | 永久删除本地回复并清理附件 |
 | GET | `/api/local-attachments/{id}` | 读取本地回复附件（`?thumb=1` 缩略图） |
 | GET/POST | `/api/local-threads` | 列出/创建本地会话 |
-| PATCH/DELETE | `/api/local-threads/{id}` | 重命名/删除本地会话 |
+| PATCH/DELETE | `/api/local-threads/{id}` | 重命名/本地会话移入回收站（软删除） |
+| POST | `/api/local-threads/{id}/restore` | 从回收站恢复本地会话 |
+| DELETE | `/api/local-threads/{id}/purge` | 永久删除本地会话并清理消息/附件/链接 |
 | GET | `/api/local-threads/{id}/messages?q=` | 本地会话消息列表/搜索 |
 | POST | `/api/local-threads/{id}/messages/upload` | multipart 创建消息（文本 + 文件 + 可选 `reply_to_id`） |
-| PATCH/DELETE | `/api/local-messages/{id}` | 编辑/删除本地消息 |
+| PATCH/DELETE | `/api/local-messages/{id}` | 编辑/本地消息移入回收站（软删除） |
+| POST | `/api/local-messages/{id}/restore` | 从回收站恢复本地消息 |
+| DELETE | `/api/local-messages/{id}/purge` | 永久删除本地消息并清理附件/分享链接 |
 | POST | `/api/local-messages/{id}/attachments` | 为已有本地消息追加附件 |
 | GET | `/api/local-thread-attachments/{id}` | 读取本地会话附件（`?thumb=1`） |
 | GET | `/api/local-search?q=` | 全局搜索本地会话消息 |
+| GET | `/api/trash/local?limit=&offset=&kind=&q=` | 本地回收站列表（本地会话/消息/回复，支持类型筛选与搜索） |
 | POST | `/api/share` | `scope_type` 支持 `message`、`folder`、`local_message`；公开页媒体统一走 `/api/public/share/{token}/media/{media_id}` |
 | POST / GET | `/api/collections` | 创建/列出本地会话收集链接（`GET` 支持 `thread_id` 过滤）；同一会话同时仅允许一个未过期链接；创建字段：`thread_id`、可选 `title/hint/expires_in/password/max_submissions/max_total_mb/allow_nickname` |
 | PATCH / DELETE | `/api/collections/{token}` | 暂停/恢复（`{"enabled":bool}`）或撤销收集链接；撤销不删除已收集内容 |

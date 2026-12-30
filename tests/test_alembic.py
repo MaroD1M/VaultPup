@@ -151,3 +151,28 @@ def test_legacy_database_is_stamped_and_keeps_data(tmp_path, monkeypatch):
     with sqlite3.connect(db_path) as conn:
         count = conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
     assert count == 1
+
+
+def test_0023_migration_is_idempotent_after_partial_failure(tmp_path, monkeypatch):
+    db_path = _reset_db(monkeypatch, tmp_path / "partial")
+    migrate.upgrade()
+
+    from alembic.config import Config
+
+    from alembic import command
+
+    cfg = Config("alembic.ini")
+    command.downgrade(cfg, "0022")
+    with sqlite3.connect(db_path) as conn:
+        conn.executescript(
+            "ALTER TABLE local_replies ADD COLUMN is_deleted INTEGER NOT NULL DEFAULT 0;"
+            "ALTER TABLE local_replies ADD COLUMN deleted_at DATETIME;"
+        )
+
+    command.upgrade(cfg, "head")
+    assert _version(db_path) == _HEAD
+    with sqlite3.connect(db_path) as conn:
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(local_threads)")}
+        idx = {row[1] for row in conn.execute("PRAGMA index_list(local_threads)")}
+    assert {"is_deleted", "deleted_at"} <= cols
+    assert "ix_local_threads_trash" in idx

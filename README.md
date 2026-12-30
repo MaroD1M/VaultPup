@@ -102,7 +102,7 @@ docker compose -f docker-compose.nas.yml up -d
 指定版本与数据目录：
 
 ```bash
-VAULTPUP_IMAGE=ghcr.io/marod1m/vaultpup:0.1.2 \
+VAULTPUP_IMAGE=ghcr.io/marod1m/vaultpup:0.1.3 \
 VAULTPUP_DATA_DIR_HOST=./data \
 docker compose -f docker-compose.nas.yml up -d
 ```

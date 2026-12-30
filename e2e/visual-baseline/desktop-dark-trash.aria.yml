@@ -33,6 +33,13 @@
   - heading "Trash" [level=1]
   - button "Refresh"
   - paragraph: The trash is not cleaned automatically. Restore or permanently delete items periodically.
+  - combobox "Trash type":
+    - option "All types" [selected]
+    - option "Source message"
+    - option "Local message"
+    - option "Local reply"
+    - option "Local chat"
+  - searchbox "Search trash…"
   - region "Trash actions":
     - checkbox "Select all"
     - text: Select all 0 of 1 selected
@@ -41,6 +48,6 @@
   - article:
     - checkbox "Select"
     - paragraph: Trashed visual sample.
-    - text: "Noah · <time> #7"
+    - text: "Source message Noah · <time> #7"
     - button "Restore"
     - button "Purge"

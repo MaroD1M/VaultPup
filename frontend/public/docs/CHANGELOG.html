@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>CHANGELOG · VaultPup</title>
+    <style>
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #0c0e12; color: #e6e9ef; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.7; }
+main { width: min(100% - 2rem, 60rem); margin: 0 auto; padding: 2.25rem 0 4rem; }
+nav { margin-bottom: 1.25rem; font-size: 0.875rem; }
+a { color: #7aa7ff; text-decoration: underline; text-underline-offset: 2px; }
+h1 { font-size: 1.6rem; margin: 0 0 1rem; }
+h2 { font-size: 1.25rem; margin: 2rem 0 0.75rem; border-bottom: 1px solid #2a303c; padding-bottom: 0.35rem; }
+h3 { font-size: 1.05rem; margin: 1.5rem 0 0.5rem; }
+p, li, td, th { font-size: 0.9375rem; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85em; background: #141821; border: 1px solid #2a303c; border-radius: 0.3rem; padding: 0.1rem 0.3rem; }
+pre { overflow-x: auto; padding: 1rem; border: 1px solid #2a303c; border-radius: 0.75rem; background: #141821; }
+pre code { background: none; border: 0; padding: 0; }
+blockquote { margin: 1rem 0; padding: 0.25rem 1rem; border-left: 3px solid #4b5563; color: #b6bfce; }
+.table-wrap { overflow-x: auto; margin: 1rem 0; border: 1px solid #2a303c; border-radius: 0.75rem; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 0.55rem 0.7rem; text-align: left; vertical-align: top; border-bottom: 1px solid #2a303c; }
+th { background: #141821; color: #9aa3b2; }
+tr:last-child td { border-bottom: 0; }
+hr { border: 0; border-top: 1px solid #2a303c; margin: 1.5rem 0; }
+.doc-image { color: #9aa3b2; font-style: italic; }
+@media (prefers-color-scheme: light) {
+  body { background: #f6f7f9; color: #1b1f27; }
+  a { color: #1d4ed8; }
+  h2 { border-bottom-color: #d8dde6; }
+  code, pre, th { background: #ffffff; }
+  code, pre, .table-wrap, th, td, hr { border-color: #d8dde6; }
+  th { color: #5b6472; }
+  blockquote { color: #4b5563; }
+}
+</style>
+  </head>
+  <body>
+    <main>
+      <nav><a href="/settings">← 返回设置</a> · <a href="/docs/README.html">文档首页</a></nav>
+      <h1 id="changelog">Changelog</h1>
+<h2 id="0-1-3-2026-12-30">0.1.3 (2026-12-30)</h2>
+<p>本地回收站、搜索整合与 UI 体验收口版本。</p>
+<h3 id="highlights">Highlights</h3>
+<ul>
+<li><strong>本地内容回收站</strong>：本地会话、本地消息、本地回复删除改为软删除进入回收站，支持恢复、永久删除与保留期自动清理；附件保留到永久删除；收集链接配额按有效消息重算，恢复/删除/清理保持一致；本地内容在回收站期间分享与收集链接不可访问，恢复后可用。</li>
+<li><strong>搜索整合本地会话</strong>：搜索页新增「全部 / 消息流 / 本地会话」范围，默认合并按时间排序；本地结果展示会话、作者、附件数与时间并可跳转 <code>/local</code> 定位；支持本地关键词/日期/作者/类型/媒体筛选、作者显示名匹配与附件文件名检索；保存搜索支持范围；来源专用筛选不会误带出本地结果。</li>
+<li><strong>搜索状态保持</strong>：搜索关键词、范围与全部筛选同步到路由 query，从本地会话返回或刷新后可恢复。</li>
+<li><strong>整理页体验</strong>：收藏/标签/文件夹增加内存缓存与静默刷新，切换分栏不再闪现加载中或空态；标签/文件夹列表在详情修改、窗口聚焦与可见性变化时刷新；刷新失败显示缓存提示。</li>
+<li><strong>本地会话交互</strong>：删除消息/会话后提供 8 秒撤销；深链定位旧消息时自动加载更早分页；修复进入会话偶发不在最新消息位置；多标签页本地消息变更实时刷新。</li>
+<li><strong>回收站管理</strong>：来源与本地回收站支持类型筛选、关键词搜索、分页加载更多；批量与单条恢复/永久删除同步修正分页偏移。</li>
+<li><strong>法律与文档</strong>：关于页许可证与第三方声明改为可读 HTML 页面并修复链接；PWA 不拦截 <code>/legal/</code> 与 <code>/docs/</code>；新增离线文档静态页生成脚本 <code>scripts/render-docs-html.py</code> 与 <code>make docs-html</code>。</li>
+<li><strong>数据迁移</strong>：<code>0023_local_trash</code> 为本地会话/消息/回复增加 <code>is_deleted</code>/<code>deleted_at</code>（使用 SQLite 原生 ADD COLUMN 且幂等，避免旧容器占用时 batch 重建表触发表锁）；<code>0024_local_trash_indexes</code> 增加回收站与活跃消息查询索引；SQLite busy_timeout 提升到 30 秒。</li>
+<li><strong>可访问性与视觉</strong>：整理页分栏 <code>tablist/tab</code> 与搜索范围 <code>radiogroup/radio</code> 支持方向键；Toast 支持操作按钮；更新搜索、整理、回收站视觉基线。</li>
+</ul>
+<h3 id="tests">Tests</h3>
+<ul>
+<li>后端 479 项测试、ruff、mypy、前端构建通过。</li>
+<li>新增本地回收站、搜索合并/筛选/作者/文件名、回收站分页筛选搜索、法律与离线文档资源一致性测试。</li>
+<li>视觉回归：搜索、整理、回收站相关场景通过并更新基线；当前环境其余未改动页面存在浏览器/字体渲染基线差异。</li>
+</ul>
+<h2 id="0-1-2-2026-12-24">0.1.2 (2026-12-24)</h2>
+<p>本地会话收集链接、分享管理统一与多分辨率/公开页体验优化版本。</p>
+<h3 id="highlights">Highlights</h3>
+<ul>
+<li><strong>公开收集链接</strong>：本地会话可创建 <code>/c/{token}</code> 只写收集链接，访客无需账户即可提交文本、粘贴图片/文件或选择附件；支持可选密码、有效期、提交上限、总容量上限、访客昵称、暂停/恢复与撤销；同一本地会话仅保留一个未过期收集链接。</li>
+<li><strong>收集内容治理</strong>：提交内容以“收集”标识和访客身份追加到本地会话；删除收集消息、追加附件会同步回退/更新链接配额；元数据返回剩余提交数/容量，公开页支持剪贴板粘贴并展示准确限制。</li>
+<li><strong>分享管理统一</strong>：<code>GET /api/share</code> 返回状态、来源预览、来源可用性与汇总；整理 → 分享统一展示只读分享与收集链接，支持状态筛选、最近活动排序、复制、暂停/恢复、撤销与混合批量处理；<code>ShareLinkPanel</code> 与整理页共用状态/链接展示组件。</li>
+<li><strong>多分辨率适配</strong>：≥1600px/≥2200px 自动放宽会话区、气泡、侧栏、工作区与公共页容器；1024–1279px 收窄本地会话列表；降低小高度公开页留白；公开页与分享页共用 <code>PublicShell</code> 视觉外壳。</li>
+<li><strong>收集页粘贴</strong>：收集表单支持 <code>Ctrl/Cmd+V</code> 直接粘贴剪贴板图片/文件，兼容 <code>files</code> 与 <code>items</code> 两种浏览器实现，并复用数量/单文件大小校验。</li>
+<li><strong>安全与可靠性</strong>：公开收集提交路由独立于只读分享，仅豁免 <code>/api/public/collect/*</code> CSRF；审计失败不影响已提交内容；新增收集限流、来源/密码尝试限制与反向代理 <code>FORWARDED_ALLOW_IPS</code> 说明；新增 <code>collection_links</code> 与本地消息 <code>origin/collection_token</code> 迁移。</li>
+<li><strong>宣传横幅清晰度</strong>：动态横幅改为原生 1600×800、256 色、关闭抖动，文件由约 2.0MB 降至约 1.6MB；<code>scripts/render-hero.py</code> 支持 <code>--dither</code>、<code>--chromium</code> 与 <code>PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH</code>。</li>
+<li><strong>部署与构建维护</strong>：compose/README 移除重复的 <code>healthcheck</code> 与 <code>logging</code> 配置（镜像内保留 <code>HEALTHCHECK</code>）；<code>Dockerfile</code> 子模块改为 <code>--depth 1</code> 提升构建稳定性。</li>
+</ul>
+<h3 id="tests">Tests</h3>
+<ul>
+<li>后端 464 项测试、ruff、前端构建、E2E smoke、视觉回归与本地预检通过。</li>
+<li>新增收集链接后端测试覆盖管理、密码、公开提交、配额回退/清理、线程删除级联、审计失败容错与未登录/CSRF 校验。</li>
+</ul>
+<h2 id="0-1-1-2026-12-18">0.1.1 (2026-12-18)</h2>
+<p>VaultPup 移动端体验、会话整理与发布维护版本。</p>
+<h3 id="highlights">Highlights</h3>
+<ul>
+<li><strong>本地会话移动端优化</strong>：手机/平板合并头部工具区，新增会话列表抽屉、重命名与危险操作菜单、触屏消息操作面板；修复搜索切换竞态、旧回复/编辑状态残留、加载更早消息卡死、重复新建会话与 IME 输入误提交。</li>
+<li><strong>长消息与多图折叠</strong>：消息流与本地会话正文默认 6 行折叠，提供展开/收起、搜索命中自动展开、编辑保存后展开、URL 强制换行；本地会话含多张图片时默认仅展示首张并提示剩余数量，可展开/收起全部图片；折叠仅影响展示，不改变复制、分享、编辑与回复内容。</li>
+<li><strong>PWA 与安全区</strong>：启用 <code>viewport-fit=cover</code>，统一安全区 token 并覆盖外壳、抽屉、弹层、认证页和底部控件；使用 <code>visualViewport</code> 适配软键盘高度、隐藏手机底部导航并保留高度回退。</li>
+<li><strong>许可与合规</strong>：<code>LICENSE</code> 保持纯 MIT；新增 <code>THIRD_PARTY_NOTICES.md</code> 与字体、Telegram Bot API 许可文本，补充分发包、镜像、README 与设置页入口。</li>
+<li><strong>会话列表整理</strong>：来源会话与本地会话支持置顶、拖拽排序、右键/键盘菜单（上移、下移、恢复默认排序；本地会话含重命名与删除），偏好保存到服务端并跨设备同步。</li>
+<li><strong>长消息展开修复</strong>：消息流展开长文本后主动刷新虚拟列表测量，保持当前滚动位置只向下展开，修复新收到的长消息展开后上移遮挡头像/首行、遮挡后续消息、无法滚动及刷新才恢复的问题。</li>
+<li><strong>消息流侧栏稳定性</strong>：登录后预加载来源会话，合并重复刷新请求，区分首次加载与后台刷新，切换消息流时不再出现骨架屏和列表多次闪烁。</li>
+<li><strong>搜索与任务页 UI 重构</strong>：高级筛选收进搜索工具栏并按需展开为独立面板，语法帮助移入面板内，已选条件以紧凑标签展示；任务队列将状态/类型筛选与统计合并为可点击的概览芯片，移除重复的筛选下拉框，仅保留排序、总数和清除筛选，并优化移动端布局与操作按钮。</li>
+<li><strong>首条消息删除残留</strong>：删除顶部消息时同步隐藏其日期分隔与本地回复入口，只保留正确日期分隔和发送人分组，撤销后完整恢复。</li>
+<li><strong>设置页存储/备份重构</strong>：拆分为独立“存储”“备份”页签，统一卡片头部、刷新入口与移动端布局；备份文件名改为等宽元数据字号，清理术语改为普通用户可理解的表述。</li>
+<li><strong>消息分组同步</strong>：单条消息移入回收站后立即按剩余消息重算发送人头像/来源分组，撤销恢复后同步还原，无需刷新页面。</li>
+<li><strong>会话交互深化</strong>：宽屏消息操作栏移至气泡外侧；来源/本地会话支持触屏长按菜单、拖拽插入线、边缘自动滚动与 Esc 取消；本地会话偏好跨设备实时同步；排序接口校验置顶分区，来源列表排序与分页下推到 SQL。</li>
+<li><strong>消息时间线统一</strong>：消息流与来源会话改为旧消息在上、新消息追加到底部，进入会话默认停在最新位置；上滚加载更早消息保持阅读位置，删除/撤销与分组逻辑同步适配。</li>
+<li><strong>来源列表实时同步</strong>：新消息、单条/批量删除、恢复与彻底删除会实时刷新左侧来源列表和“全部消息”计数，不再需要刷新页面，也不再残留已清空的来源。</li>
+<li><strong>README 横幅与预览</strong>：重做静态与循环动态横幅，固定文字布局并增加逐帧重叠校验；新增可复现的 <code>scripts/render-hero.py</code> 与 <code>scripts/render-docs-screenshots.py</code>，README 预览截图按当前界面重新生成。</li>
+</ul>
+<h3 id="tests">Tests</h3>
+<ul>
+<li>后端 455 项测试、ruff、mypy、前端构建、E2E smoke、Python wheel 许可文件检查、横幅逐帧布局校验通过。</li>
+<li>视觉回归 28/28 通过（同步更新移动端本地会话、设置/搜索/任务页测试基线）；真实 Telegram、群晖导入与真实 iOS 设备需继续验收。</li>
+</ul>
+<h2 id="0-1-0-2026-12-16">0.1.0 (2026-12-16)</h2>
+<p>首个 VaultPup 正式版本。</p>
+<h3 id="highlights">Highlights</h3>
+<ul>
+<li><strong>单容器自托管 Telegram 归档</strong>：纯 Bot 身份，支持官方 Bot API 与自建 Local Bot API；SQLite WAL + 本地媒体目录，无需外部数据库或 Redis。</li>
+<li><strong>现代聊天工作台</strong>：图标栏、会话列表、消息流与信息抽屉；移动端底部导航；深浅主题、壁纸图库与跨设备外观同步；PWA。</li>
+<li><strong>归档与检索</strong>：FTS5 全文搜索、搜索语法与保存搜索、标签/文件夹/收藏/备注/提醒、回收站与撤销、JSON/HTML/ZIP 导出与导入。</li>
+<li><strong>本地会话与回复</strong>：消息流内评论式回复、<code>/local</code> 本地会话、附件、内联编辑与只读公开分享。</li>
+<li><strong>访问与安全</strong>：单管理员、白名单/拒绝规则、待审批、安全观察、审计日志、限流、加密备份与恢复。</li>
+<li><strong>可靠性与体验</strong>：存储备份页重构与来源占用折叠；Edge 最小化不再自动弹回；移除虚拟列表废弃属性；统一键盘/ARIA/焦点与滚动锁。</li>
+<li><strong>品牌</strong>：正式启用 <strong>VaultPup</strong> 名称与 Doge Logo；精简 README；新增静态与循环动态宣传横幅；favicon 统一透明 Logo。</li>
+</ul>
+<h3 id="tests">Tests</h3>
+<ul>
+<li>后端 452 项测试、<code>ruff</code>、<code>mypy</code>、前端构建、视觉回归（28 场景 + 8 项键盘/无障碍）、E2E smoke 与本地预检通过。</li>
+<li>真实 Telegram / Local Bot API、群晖实机与 Docker 多架构需按 <code>docs/verification-runbook.md</code> 验收。</li>
+</ul>
+    </main>
+  </body>
+</html>

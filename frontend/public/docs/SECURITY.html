@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>SECURITY · VaultPup</title>
+    <style>
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #0c0e12; color: #e6e9ef; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.7; }
+main { width: min(100% - 2rem, 60rem); margin: 0 auto; padding: 2.25rem 0 4rem; }
+nav { margin-bottom: 1.25rem; font-size: 0.875rem; }
+a { color: #7aa7ff; text-decoration: underline; text-underline-offset: 2px; }
+h1 { font-size: 1.6rem; margin: 0 0 1rem; }
+h2 { font-size: 1.25rem; margin: 2rem 0 0.75rem; border-bottom: 1px solid #2a303c; padding-bottom: 0.35rem; }
+h3 { font-size: 1.05rem; margin: 1.5rem 0 0.5rem; }
+p, li, td, th { font-size: 0.9375rem; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85em; background: #141821; border: 1px solid #2a303c; border-radius: 0.3rem; padding: 0.1rem 0.3rem; }
+pre { overflow-x: auto; padding: 1rem; border: 1px solid #2a303c; border-radius: 0.75rem; background: #141821; }
+pre code { background: none; border: 0; padding: 0; }
+blockquote { margin: 1rem 0; padding: 0.25rem 1rem; border-left: 3px solid #4b5563; color: #b6bfce; }
+.table-wrap { overflow-x: auto; margin: 1rem 0; border: 1px solid #2a303c; border-radius: 0.75rem; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 0.55rem 0.7rem; text-align: left; vertical-align: top; border-bottom: 1px solid #2a303c; }
+th { background: #141821; color: #9aa3b2; }
+tr:last-child td { border-bottom: 0; }
+hr { border: 0; border-top: 1px solid #2a303c; margin: 1.5rem 0; }
+.doc-image { color: #9aa3b2; font-style: italic; }
+@media (prefers-color-scheme: light) {
+  body { background: #f6f7f9; color: #1b1f27; }
+  a { color: #1d4ed8; }
+  h2 { border-bottom-color: #d8dde6; }
+  code, pre, th { background: #ffffff; }
+  code, pre, .table-wrap, th, td, hr { border-color: #d8dde6; }
+  th { color: #5b6472; }
+  blockquote { color: #4b5563; }
+}
+</style>
+  </head>
+  <body>
+    <main>
+      <nav><a href="/settings">← 返回设置</a> · <a href="/docs/README.html">文档首页</a></nav>
+      <h1 id="security-policy">Security Policy</h1>
+<h2 id="reporting">Reporting</h2>
+<p>请通过 GitHub Security Advisory（仓库 <strong>Security → Advisories → Report a vulnerability</strong>）私下报告， 不要先开公开 Issue。请包含复现步骤、影响范围与版本/提交。</p>
+<h2 id="scope">Scope</h2>
+<p>重点包括：</p>
+<ul>
+<li>认证/会话/CSRF 绕过、越权访问归档/媒体/分享</li>
+<li>Bot Token、api_hash、代理凭据、<code>encryption.key</code> 泄露</li>
+<li>路径穿越、任意文件读取/写入、SSRF</li>
+<li>依赖漏洞与镜像供应链问题</li>
+</ul>
+<h2 id="handling-secrets">Handling secrets</h2>
+<ul>
+<li>不要把 <code>.env</code>、<code>/data</code>、<code>encryption.key</code>、数据库、媒体、代理配置提交到 Git。</li>
+<li>泄露 Bot Token 后请在 @BotFather 轮换；<code>api_hash</code> 在 my.telegram.org 重新生成。</li>
+<li>生产环境请使用 HTTPS 反向代理，并确保 <code>X-Forwarded-Proto</code> 正确（CSRF Secure Cookie）。</li>
+</ul>
+<h2 id="supported-versions">Supported versions</h2>
+<p>当前仅维护最新发布标签对应版本。</p>
+    </main>
+  </body>
+</html>

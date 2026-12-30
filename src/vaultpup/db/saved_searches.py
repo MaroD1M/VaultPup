@@ -70,6 +70,11 @@ def _filters(value: Any) -> dict[str, Any]:
     has_media = value.get("has_media")
     if isinstance(has_media, bool):
         out["has_media"] = has_media
+    scope = value.get("scope")
+    if scope not in (None, ""):
+        if scope not in ("all", "source", "local"):
+            raise ValueError("filters.scope 非法")
+        out["scope"] = scope
     return out
 
 

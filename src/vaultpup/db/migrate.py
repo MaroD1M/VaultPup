@@ -60,6 +60,16 @@ _COLUMN_UPGRADES: dict[str, dict[str, dict]] = {
             "default": "'local'",
         },
         "collection_token": {"type": "string", "length": 64},
+        "is_deleted": {"type": "boolean"},
+        "deleted_at": {"type": "text"},
+    },
+    "local_threads": {
+        "is_deleted": {"type": "boolean"},
+        "deleted_at": {"type": "text"},
+    },
+    "local_replies": {
+        "is_deleted": {"type": "boolean"},
+        "deleted_at": {"type": "text"},
     },
 }
 

@@ -13,11 +13,12 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from vaultpup.access import pending as pending_mod
 from vaultpup.config import get_settings
+from vaultpup.db import local_trash as local_trash_repo
 from vaultpup.db.models import (
     CollectionLink,
     LocalAttachment,
@@ -26,7 +27,6 @@ from vaultpup.db.models import (
     LocalThreadAttachment,
     LocalThreadMessage,
     Message,
-    ShareLink,
     utcnow,
 )
 from vaultpup.db.search import search_local_message_ids
@@ -52,8 +52,23 @@ _INLINE_MIME = {
 }
 
 
+def _notify_local_thread(thread_id: int, message_id: int | None = None) -> None:
+    try:
+        from vaultpup.web.ws import notify_all
+
+        payload: dict[str, Any] = {"type": "local-thread-message", "thread_id": thread_id}
+        if message_id is not None:
+            payload["message_id"] = message_id
+        notify_all(payload)
+    except Exception:  # noqa: BLE001 - 推送失败不影响写入
+        pass
+
+
 def _persist_reply(message_id: int, text: str, rows: list[LocalAttachment], user: str) -> dict:
     with session_scope() as db:
+        message = db.get(Message, message_id)
+        if message is None or message.is_deleted:
+            raise HTTPException(status_code=404, detail="消息不存在")
         reply = LocalReply(
             message_id=message_id,
             author=user or None,
@@ -142,7 +157,10 @@ def list_local_replies(message_id: int) -> dict:
         rows = db.scalars(
             select(LocalReply)
             .options(selectinload(LocalReply.attachments))
-            .where(LocalReply.message_id == message_id)
+            .where(
+                LocalReply.message_id == message_id,
+                LocalReply.is_deleted.is_(False),
+            )
             .order_by(LocalReply.created_at.asc(), LocalReply.id.asc())
         ).all()
         return {"items": [_reply_dict(row) for row in rows]}
@@ -162,7 +180,12 @@ def list_local_replies_batch(message_ids: str = "") -> dict:
         rows = db.scalars(
             select(LocalReply)
             .options(selectinload(LocalReply.attachments))
-            .where(LocalReply.message_id.in_(ids))
+            .join(Message, Message.id == LocalReply.message_id)
+            .where(
+                LocalReply.message_id.in_(ids),
+                LocalReply.is_deleted.is_(False),
+                Message.is_deleted.is_(False),
+            )
             .order_by(LocalReply.message_id.asc(), LocalReply.created_at.asc(), LocalReply.id.asc())
         ).all()
         return {"items": [_reply_dict(row) for row in rows]}
@@ -315,24 +338,42 @@ async def create_local_reply_upload(
 
 @router.delete("/local-replies/{reply_id}")
 def delete_local_reply(reply_id: int, user: str = Depends(require_user)) -> dict:
-    with session_scope() as db:
-        reply = db.scalars(
-            select(LocalReply)
-            .options(selectinload(LocalReply.attachments))
-            .where(LocalReply.id == reply_id)
-        ).first()
-        if reply is None:
-            raise HTTPException(status_code=404, detail="本地回复不存在")
-        paths = [item.storage_path for item in reply.attachments]
-        paths += [item.thumb_path for item in reply.attachments if item.thumb_path]
-        db.delete(reply)
-    for raw in paths:
-        try:
-            Path(raw).unlink(missing_ok=True)
-        except OSError:
-            pass
-    pending_mod.audit("message.local_reply_delete", actor=user, target=f"local_reply:{reply_id}")
+    result = local_trash_repo.soft_delete_local_reply(reply_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="本地回复不存在")
+    pending_mod.audit(
+        "message.local_reply_delete", actor=user, target=f"local_reply:{reply_id}", detail="soft_delete"
+    )
+    return {"ok": True, "soft_deleted": True}
+
+
+@router.post("/local-replies/{reply_id}/restore")
+def restore_local_reply(reply_id: int, user: str = Depends(require_user)) -> dict:
+    if not local_trash_repo.restore_local_reply(reply_id):
+        raise HTTPException(status_code=404, detail="回收站本地回复不存在")
+    pending_mod.audit("local_reply.restore", actor=user, target=f"local_reply:{reply_id}")
     return {"ok": True}
+
+
+@router.delete("/local-replies/{reply_id}/purge")
+def purge_local_reply(reply_id: int, user: str = Depends(require_user)) -> dict:
+    result = local_trash_repo.purge_local_reply(reply_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="回收站本地回复不存在")
+    removed = 0
+    for raw in result["paths"]:
+        target = Path(raw)
+        if not target.exists():
+            continue
+        try:
+            target.unlink()
+            removed += 1
+        except OSError:
+            continue
+    pending_mod.audit(
+        "local_reply.purge", actor=user, target=f"local_reply:{reply_id}", detail=f"files={removed}"
+    )
+    return {"ok": True, "deleted_files": removed}
 
 
 @router.get("/local-attachments/{attachment_id}")
@@ -340,6 +381,15 @@ def get_local_attachment(attachment_id: int, thumb: bool = False) -> FileRespons
     with session_scope() as db:
         row = db.get(LocalAttachment, attachment_id)
         if row is None:
+            raise HTTPException(status_code=404, detail="附件不存在")
+        reply = db.get(LocalReply, row.reply_id)
+        message = db.get(Message, reply.message_id) if reply is not None else None
+        if (
+            reply is None
+            or reply.is_deleted
+            or message is None
+            or message.is_deleted
+        ):
             raise HTTPException(status_code=404, detail="附件不存在")
         path = Path(row.thumb_path or row.storage_path) if thumb and row.thumb_path else Path(row.storage_path)
         root = _attachment_root().resolve()
@@ -421,7 +471,12 @@ def list_local_threads() -> dict:
                 func.count(LocalThreadMessage.id),
                 func.max(LocalThreadMessage.created_at),
             )
-            .outerjoin(LocalThreadMessage, LocalThreadMessage.thread_id == LocalThread.id)
+            .outerjoin(
+                LocalThreadMessage,
+                (LocalThreadMessage.thread_id == LocalThread.id)
+                & (LocalThreadMessage.is_deleted.is_(False)),
+            )
+            .where(LocalThread.is_deleted.is_(False))
             .group_by(LocalThread.id)
             .order_by(LocalThread.updated_at.desc(), LocalThread.id.desc())
         ).all()
@@ -451,7 +506,7 @@ def update_local_thread(thread_id: int, body: dict, user: str = Depends(require_
         raise HTTPException(status_code=400, detail="标题不能为空")
     with session_scope() as db:
         thread = db.get(LocalThread, thread_id)
-        if thread is None:
+        if thread is None or thread.is_deleted:
             raise HTTPException(status_code=404, detail="本地会话不存在")
         thread.title = title
         thread.updated_at = utcnow()
@@ -465,32 +520,68 @@ def update_local_thread(thread_id: int, body: dict, user: str = Depends(require_
 
 @router.delete("/local-threads/{thread_id}")
 def delete_local_thread(thread_id: int, user: str = Depends(require_user)) -> dict:
-    with session_scope() as db:
-        thread = db.get(LocalThread, thread_id)
-        if thread is None:
-            raise HTTPException(status_code=404, detail="本地会话不存在")
-        message_ids = list(
-            db.scalars(
-                select(LocalThreadMessage.id).where(
-                    LocalThreadMessage.thread_id == thread_id
-                )
-            )
-        )
-        if message_ids:
-            db.execute(
-                delete(ShareLink).where(
-                    ShareLink.scope_type == "local_message",
-                    ShareLink.scope_id.in_(message_ids),
-                )
-            )
-        db.execute(delete(CollectionLink).where(CollectionLink.thread_id == thread_id))
-        db.delete(thread)
+    result = local_trash_repo.soft_delete_local_thread(thread_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="本地会话不存在")
+    pending_mod.audit(
+        "local_thread.delete", actor=user, target=f"local_thread:{thread_id}", detail="soft_delete"
+    )
+    from vaultpup.web.ws import notify_all
+
+    notify_all({"type": "chats-changed"})
+    return {"ok": True, "soft_deleted": True}
+
+
+@router.post("/local-threads/{thread_id}/restore")
+def restore_local_thread(thread_id: int, user: str = Depends(require_user)) -> dict:
+    if not local_trash_repo.restore_local_thread(thread_id):
+        raise HTTPException(status_code=404, detail="回收站本地会话不存在")
+    pending_mod.audit("local_thread.restore", actor=user, target=f"local_thread:{thread_id}")
+    from vaultpup.web.ws import notify_all
+
+    notify_all({"type": "chats-changed"})
+    return {"ok": True}
+
+
+@router.delete("/local-threads/{thread_id}/purge")
+def purge_local_thread(thread_id: int, user: str = Depends(require_user)) -> dict:
+    result = local_trash_repo.purge_local_thread(thread_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="回收站本地会话不存在")
+    removed = 0
+    for raw in result["paths"]:
+        target = Path(raw)
+        if not target.exists():
+            continue
+        try:
+            target.unlink()
+            removed += 1
+        except OSError:
+            continue
     from vaultpup.db.conversation_repo import remove_pref
 
     remove_pref("local", thread_id)
     shutil.rmtree(get_settings().data_dir / "local" / "threads" / str(thread_id), ignore_errors=True)
-    pending_mod.audit("local_thread.delete", actor=user, target=f"local_thread:{thread_id}")
-    return {"ok": True}
+    pending_mod.audit(
+        "local_thread.purge",
+        actor=user,
+        target=f"local_thread:{thread_id}",
+        detail=f"files={removed} shares={result['share_links']}",
+    )
+    from vaultpup.web.ws import notify_all
+
+    notify_all({"type": "chats-changed"})
+    return {"ok": True, "deleted_files": removed, "share_links": result["share_links"]}
+
+
+@router.get("/trash/local")
+def list_local_trash(
+    limit: int = 200,
+    offset: int = 0,
+    kind: str | None = None,
+    q: str | None = None,
+) -> dict:
+    return local_trash_repo.query_local_trash(limit=limit, offset=offset, kind=kind, q=q)
 
 
 @router.get("/local-threads/{thread_id}/messages")
@@ -503,7 +594,7 @@ def list_local_thread_messages(
     safe_limit = max(1, min(int(limit), 500))
     with session_scope() as db:
         thread = db.get(LocalThread, thread_id)
-        if thread is None:
+        if thread is None or thread.is_deleted:
             raise HTTPException(status_code=404, detail="本地会话不存在")
         keyword = (q or "").strip()
         if keyword:
@@ -514,7 +605,10 @@ def list_local_thread_messages(
                 db.scalars(
                     select(LocalThreadMessage)
                     .options(selectinload(LocalThreadMessage.attachments))
-                    .where(LocalThreadMessage.id.in_(ids))
+                    .where(
+                        LocalThreadMessage.id.in_(ids),
+                        LocalThreadMessage.is_deleted.is_(False),
+                    )
                     .order_by(LocalThreadMessage.updated_at.desc(), LocalThreadMessage.id.desc())
                     .limit(safe_limit)
                 )
@@ -527,7 +621,10 @@ def list_local_thread_messages(
         stmt = (
             select(LocalThreadMessage)
             .options(selectinload(LocalThreadMessage.attachments))
-            .where(LocalThreadMessage.thread_id == thread_id)
+            .where(
+                LocalThreadMessage.thread_id == thread_id,
+                LocalThreadMessage.is_deleted.is_(False),
+            )
         )
         if before_id is not None:
             if before_id <= 0:
@@ -564,7 +661,11 @@ def search_local_messages(q: str, limit: int = 50) -> dict:
             select(LocalThreadMessage, LocalThread.title)
             .join(LocalThread, LocalThread.id == LocalThreadMessage.thread_id)
             .options(selectinload(LocalThreadMessage.attachments))
-            .where(LocalThreadMessage.id.in_(ids))
+            .where(
+                LocalThreadMessage.id.in_(ids),
+                LocalThreadMessage.is_deleted.is_(False),
+                LocalThread.is_deleted.is_(False),
+            )
             .order_by(LocalThreadMessage.updated_at.desc(), LocalThreadMessage.id.desc())
         ).all()
         return {
@@ -602,13 +703,17 @@ async def create_local_thread_message(
             raise HTTPException(status_code=400, detail="引用消息不合法") from None
         with session_scope() as db:
             reply_target = db.get(LocalThreadMessage, reply_id)
-            if reply_target is None or reply_target.thread_id != thread_id:
+            if (
+                reply_target is None
+                or reply_target.thread_id != thread_id
+                or reply_target.is_deleted
+            ):
                 raise HTTPException(status_code=400, detail="引用消息不存在")
             reply_snapshot = (reply_target.text or "").strip()[:500] or "[附件]"
 
     with session_scope() as db:
         thread = db.get(LocalThread, thread_id)
-        if thread is None:
+        if thread is None or thread.is_deleted:
             raise HTTPException(status_code=404, detail="本地会话不存在")
 
     saved_paths: list[Path] = []
@@ -648,7 +753,7 @@ async def create_local_thread_message(
             )
         with session_scope() as db:
             thread = db.get(LocalThread, thread_id)
-            if thread is None:
+            if thread is None or thread.is_deleted:
                 raise HTTPException(status_code=404, detail="本地会话不存在")
             message = LocalThreadMessage(
                 thread_id=thread_id,
@@ -672,6 +777,7 @@ async def create_local_thread_message(
                 pass
         raise
     pending_mod.audit("local_thread.message", actor=user, target=f"local_thread:{thread_id}")
+    _notify_local_thread(thread_id, result["id"])
     return result
 
 
@@ -693,7 +799,10 @@ def update_local_thread_message(
             .options(selectinload(LocalThreadMessage.attachments))
             .where(LocalThreadMessage.id == message_id)
         ).first()
-        if message is None:
+        if message is None or message.is_deleted:
+            raise HTTPException(status_code=404, detail="本地消息不存在")
+        thread = db.get(LocalThread, message.thread_id)
+        if thread is None or thread.is_deleted:
             raise HTTPException(status_code=404, detail="本地消息不存在")
         message.text = text or None
         message.updated_at = utcnow()
@@ -706,40 +815,57 @@ def update_local_thread_message(
 @router.delete("/local-messages/{message_id}")
 def delete_local_thread_message(message_id: int, user: str = Depends(require_user)) -> dict:
     with session_scope() as db:
-        message = db.scalars(
-            select(LocalThreadMessage)
-            .options(selectinload(LocalThreadMessage.attachments))
-            .where(LocalThreadMessage.id == message_id)
-        ).first()
-        if message is None:
-            raise HTTPException(status_code=404, detail="本地消息不存在")
-        paths = [item.storage_path for item in message.attachments]
-        paths += [item.thumb_path for item in message.attachments if item.thumb_path]
-        collection_token = (
-            message.collection_token
-            if getattr(message, "origin", "local") == "collection"
-            else None
-        )
-        freed_bytes = sum(int(item.size_bytes or 0) for item in message.attachments)
-        db.execute(
-            delete(ShareLink).where(
-                ShareLink.scope_type == "local_message",
-                ShareLink.scope_id == message_id,
-            )
-        )
-        db.delete(message)
-        if collection_token:
-            link = db.get(CollectionLink, collection_token)
-            if link is not None:
-                link.submission_count = max(0, int(link.submission_count or 0) - 1)
-                link.submitted_bytes = max(0, int(link.submitted_bytes or 0) - freed_bytes)
-    for raw in paths:
-        try:
-            Path(raw).unlink(missing_ok=True)
-        except OSError:
-            pass
-    pending_mod.audit("local_thread.message_delete", actor=user, target=f"local_message:{message_id}")
+        row = db.get(LocalThreadMessage, message_id)
+        thread_id = row.thread_id if row is not None else None
+    result = local_trash_repo.soft_delete_local_message(message_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="本地消息不存在")
+    pending_mod.audit(
+        "local_thread.message_delete",
+        actor=user,
+        target=f"local_message:{message_id}",
+        detail="soft_delete",
+    )
+    if thread_id is not None:
+        _notify_local_thread(thread_id, message_id)
+    return {"ok": True, "soft_deleted": True}
+
+
+@router.post("/local-messages/{message_id}/restore")
+def restore_local_thread_message(message_id: int, user: str = Depends(require_user)) -> dict:
+    with session_scope() as db:
+        row = db.get(LocalThreadMessage, message_id)
+        thread_id = row.thread_id if row is not None else None
+    if not local_trash_repo.restore_local_message(message_id):
+        raise HTTPException(status_code=404, detail="回收站本地消息不存在")
+    pending_mod.audit("local_thread.message_restore", actor=user, target=f"local_message:{message_id}")
+    if thread_id is not None:
+        _notify_local_thread(thread_id, message_id)
     return {"ok": True}
+
+
+@router.delete("/local-messages/{message_id}/purge")
+def purge_local_thread_message(message_id: int, user: str = Depends(require_user)) -> dict:
+    result = local_trash_repo.purge_local_message(message_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="回收站本地消息不存在")
+    removed = 0
+    for raw in result["paths"]:
+        target = Path(raw)
+        if not target.exists():
+            continue
+        try:
+            target.unlink()
+            removed += 1
+        except OSError:
+            continue
+    pending_mod.audit(
+        "local_thread.message_purge",
+        actor=user,
+        target=f"local_message:{message_id}",
+        detail=f"files={removed} shares={result['share_links']}",
+    )
+    return {"ok": True, "deleted_files": removed, "share_links": result["share_links"]}
 
 
 @router.post("/local-messages/{message_id}/attachments")
@@ -758,7 +884,10 @@ async def add_local_thread_message_attachments(
             .options(selectinload(LocalThreadMessage.attachments))
             .where(LocalThreadMessage.id == message_id)
         ).first()
-        if message is None:
+        if message is None or message.is_deleted:
+            raise HTTPException(status_code=404, detail="本地消息不存在")
+        thread = db.get(LocalThread, message.thread_id)
+        if thread is None or thread.is_deleted:
             raise HTTPException(status_code=404, detail="本地消息不存在")
         if len(message.attachments) + len(uploads) > max_files:
             raise HTTPException(status_code=400, detail=f"最多上传 {max_files} 个附件")
@@ -805,7 +934,10 @@ async def add_local_thread_message_attachments(
                 .options(selectinload(LocalThreadMessage.attachments))
                 .where(LocalThreadMessage.id == message_id)
             ).first()
-            if message is None:
+            if message is None or message.is_deleted:
+                raise HTTPException(status_code=404, detail="本地消息不存在")
+            thread = db.get(LocalThread, message.thread_id)
+            if thread is None or thread.is_deleted:
                 raise HTTPException(status_code=404, detail="本地消息不存在")
             message.attachments.extend(rows)
             if getattr(message, "origin", "local") == "collection" and message.collection_token:
@@ -832,6 +964,15 @@ def get_local_thread_attachment(attachment_id: int, thumb: bool = False) -> File
     with session_scope() as db:
         row = db.get(LocalThreadAttachment, attachment_id)
         if row is None:
+            raise HTTPException(status_code=404, detail="附件不存在")
+        message = db.get(LocalThreadMessage, row.message_id)
+        thread = db.get(LocalThread, message.thread_id) if message is not None else None
+        if (
+            message is None
+            or message.is_deleted
+            or thread is None
+            or thread.is_deleted
+        ):
             raise HTTPException(status_code=404, detail="附件不存在")
         path = Path(row.thumb_path or row.storage_path) if thumb and row.thumb_path else Path(row.storage_path)
         root = (get_settings().data_dir / "local" / "threads").resolve()

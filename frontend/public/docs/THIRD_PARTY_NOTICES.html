@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>THIRD_PARTY_NOTICES · VaultPup</title>
+    <style>
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #0c0e12; color: #e6e9ef; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.7; }
+main { width: min(100% - 2rem, 60rem); margin: 0 auto; padding: 2.25rem 0 4rem; }
+nav { margin-bottom: 1.25rem; font-size: 0.875rem; }
+a { color: #7aa7ff; text-decoration: underline; text-underline-offset: 2px; }
+h1 { font-size: 1.6rem; margin: 0 0 1rem; }
+h2 { font-size: 1.25rem; margin: 2rem 0 0.75rem; border-bottom: 1px solid #2a303c; padding-bottom: 0.35rem; }
+h3 { font-size: 1.05rem; margin: 1.5rem 0 0.5rem; }
+p, li, td, th { font-size: 0.9375rem; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85em; background: #141821; border: 1px solid #2a303c; border-radius: 0.3rem; padding: 0.1rem 0.3rem; }
+pre { overflow-x: auto; padding: 1rem; border: 1px solid #2a303c; border-radius: 0.75rem; background: #141821; }
+pre code { background: none; border: 0; padding: 0; }
+blockquote { margin: 1rem 0; padding: 0.25rem 1rem; border-left: 3px solid #4b5563; color: #b6bfce; }
+.table-wrap { overflow-x: auto; margin: 1rem 0; border: 1px solid #2a303c; border-radius: 0.75rem; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 0.55rem 0.7rem; text-align: left; vertical-align: top; border-bottom: 1px solid #2a303c; }
+th { background: #141821; color: #9aa3b2; }
+tr:last-child td { border-bottom: 0; }
+hr { border: 0; border-top: 1px solid #2a303c; margin: 1.5rem 0; }
+.doc-image { color: #9aa3b2; font-style: italic; }
+@media (prefers-color-scheme: light) {
+  body { background: #f6f7f9; color: #1b1f27; }
+  a { color: #1d4ed8; }
+  h2 { border-bottom-color: #d8dde6; }
+  code, pre, th { background: #ffffff; }
+  code, pre, .table-wrap, th, td, hr { border-color: #d8dde6; }
+  th { color: #5b6472; }
+  blockquote { color: #4b5563; }
+}
+</style>
+  </head>
+  <body>
+    <main>
+      <nav><a href="/settings">← 返回设置</a> · <a href="/docs/README.html">文档首页</a></nav>
+      <h1 id="third-party-notices">Third-Party Notices</h1>
+<p>VaultPup 自身代码和原创文档、图标、预览素材采用根目录 <a href="/legal/LICENSE.html">`LICENSE`</a> 中的 MIT 许可证。</p>
+<p>本项目不复制下列上游项目的 GPL 代码；对它们的许可说明仅用于合规记录。</p>
+<h2 id="随镜像或前端分发的组件">随镜像或前端分发的组件</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>组件</th>
+<th>版本 / 来源</th>
+<th>许可证</th>
+<th>许可文本</th>
+</tr></thead><tbody>
+<tr>
+<td>Inter Variable</td>
+<td><code>@fontsource-variable/inter</code> 5.x；The Inter Project Authors</td>
+<td>SIL Open Font License 1.1</td>
+<td><a href="licenses/Inter-OFL-1.1.txt">`licenses/Inter-OFL-1.1.txt`</a></td>
+</tr>
+<tr>
+<td>Noto Sans SC Variable</td>
+<td><code>@fontsource-variable/noto-sans-sc</code> 5.x；Google Inc.</td>
+<td>SIL Open Font License 1.1</td>
+<td><a href="licenses/NotoSansSC-OFL-1.1.txt">`licenses/NotoSansSC-OFL-1.1.txt`</a></td>
+</tr>
+<tr>
+<td>Telegram Bot API</td>
+<td><code>tdlib/telegram-bot-api</code>，Dockerfile 固定提交 <code>5df614c91dab8662cfbb24a501ec89949fdcfebb</code></td>
+<td>Boost Software License 1.0</td>
+<td><a href="licenses/telegram-bot-api-LICENSE.txt">`licenses/telegram-bot-api-LICENSE.txt`</a></td>
+</tr>
+<tr>
+<td>FFmpeg</td>
+<td>Debian Bookworm <code>ffmpeg</code> 软件包</td>
+<td>以镜像内 <code>/usr/share/doc/ffmpeg/copyright</code> 为准（含 LGPL/GPL 组件）</td>
+<td>Debian 软件包随附</td>
+</tr>
+<tr>
+<td>Python / npm 依赖</td>
+<td>见 <code>requirements.lock</code>、<code>frontend/package-lock.json</code></td>
+<td>各自上游许可证（MIT / BSD / Apache-2.0 等）</td>
+<td>安装包内及上游仓库随附</td>
+</tr>
+</tbody></table></div>
+<h2 id="仅借鉴设计-未复制代码的参考项目">仅借鉴设计、未复制代码的参考项目</h2>
+<ul>
+<li><code>GeiserX/Telegram-Archive</code>（GPLv3）</li>
+<li><code>Ajaxy/telegram-tt</code>（GPLv3）</li>
+<li><code>morethanwords/tweb</code>（GPLv3）</li>
+</ul>
+<h2 id="重新生成与核对">重新生成与核对</h2>
+<ul>
+<li>本文档随运行镜像复制到 <code>/app/THIRD_PARTY_NOTICES.md</code>，许可文本位于 <code>/app/licenses/</code>。</li>
+<li>更新锁定依赖或镜像内组件后，应同步核对版本、许可证与许可文本。</li>
+<li>本文档是项目内合规记录，不构成法律意见。</li>
+</ul>
+    </main>
+  </body>
+</html>

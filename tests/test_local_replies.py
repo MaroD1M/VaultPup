@@ -77,7 +77,27 @@ def test_local_reply_text_and_attachment_flow():
 
     deleted = client.delete(f"/api/local-replies/{reply['id']}")
     assert deleted.status_code == 200
+    assert deleted.json()["soft_deleted"] is True
+    assert Path(files[0]).exists()
+    assert client.get(f"/api/local-attachments/{attachment['id']}").status_code == 404
+    assert client.get(f"/api/messages/{message_id}/local-replies").json()["items"] == []
+
+    trash = client.get("/api/trash/local")
+    assert trash.status_code == 200
+    local_replies = [row for row in trash.json()["items"] if row["kind"] == "local_reply"]
+    assert [row["id"] for row in local_replies] == [reply["id"]]
+
+    restored = client.post(f"/api/local-replies/{reply['id']}/restore")
+    assert restored.status_code == 200
+    assert [item["text"] for item in client.get(f"/api/messages/{message_id}/local-replies").json()["items"]] == ["本地回复"]
+    assert client.get(f"/api/local-attachments/{attachment['id']}").status_code == 200
+
+    assert client.delete(f"/api/local-replies/{reply['id']}").status_code == 200
+    purged = client.delete(f"/api/local-replies/{reply['id']}/purge")
+    assert purged.status_code == 200
+    assert purged.json()["deleted_files"] == 1
     assert not Path(files[0]).exists()
+    assert client.get("/api/trash/local").json()["items"] == []
 
 
 def test_message_purge_removes_local_attachment_files():

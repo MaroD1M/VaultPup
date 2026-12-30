@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from vaultpup.db.models import (
     Folder,
+    LocalThread,
     LocalThreadAttachment,
     LocalThreadMessage,
     Media,
@@ -135,6 +136,17 @@ def _enrich_links(db: Session, links: list[ShareLink]) -> list[dict[str, Any]]:
                 ).all()
             )
         )
+    local_thread_ids = sorted({row.thread_id for row in local_messages.values()})
+    deleted_local_threads: set[int] = set()
+    for chunk in _chunks(local_thread_ids):
+        deleted_local_threads.update(
+            db.scalars(
+                select(LocalThread.id).where(
+                    LocalThread.id.in_(chunk),
+                    LocalThread.is_deleted.is_(True),
+                )
+            )
+        )
 
     folders: dict[int, Folder] = {}
     folder_counts: dict[int, int] = {}
@@ -172,7 +184,11 @@ def _enrich_links(db: Session, links: list[ShareLink]) -> list[dict[str, Any]]:
                 }
         elif link.scope_type == "local_message":
             selected_local = local_messages.get(link.scope_id)
-            if selected_local is not None:
+            if (
+                selected_local is not None
+                and not selected_local.is_deleted
+                and selected_local.thread_id not in deleted_local_threads
+            ):
                 available = True
                 preview = {
                     "text": _snippet(selected_local.text),
@@ -377,7 +393,18 @@ def create_share(
             if db.get(Message, scope_id) is None:
                 raise LookupError("消息不存在")
         elif scope_type == "local_message":
-            if db.get(LocalThreadMessage, scope_id) is None:
+            local_message = db.get(LocalThreadMessage, scope_id)
+            local_thread = (
+                db.get(LocalThread, local_message.thread_id)
+                if local_message is not None
+                else None
+            )
+            if (
+                local_message is None
+                or local_message.is_deleted
+                or local_thread is None
+                or local_thread.is_deleted
+            ):
                 raise LookupError("本地消息不存在")
         else:
             if db.get(Folder, scope_id) is None:
@@ -470,7 +497,12 @@ def resolve_share(token: Any, password: str | None = None) -> dict[str, Any] | N
             local_message = db.scalar(
                 select(LocalThreadMessage)
                 .options(selectinload(LocalThreadMessage.attachments))
-                .where(LocalThreadMessage.id == link.scope_id)
+                .join(LocalThread, LocalThread.id == LocalThreadMessage.thread_id)
+                .where(
+                    LocalThreadMessage.id == link.scope_id,
+                    LocalThreadMessage.is_deleted.is_(False),
+                    LocalThread.is_deleted.is_(False),
+                )
             )
             if local_message is None:
                 return None
@@ -524,6 +556,15 @@ def share_media(
         elif link.scope_type == "local_message":
             attachment = db.get(LocalThreadAttachment, media_id)
             if attachment is None or attachment.message_id != link.scope_id:
+                return None
+            message = db.get(LocalThreadMessage, link.scope_id)
+            thread = db.get(LocalThread, message.thread_id) if message is not None else None
+            if (
+                message is None
+                or message.is_deleted
+                or thread is None
+                or thread.is_deleted
+            ):
                 return None
             return attachment
         else:

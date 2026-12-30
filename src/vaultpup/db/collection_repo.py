@@ -177,7 +177,7 @@ def create_collection_link(
 
     with session_scope() as db:
         thread = db.get(LocalThread, thread_id)
-        if thread is None:
+        if thread is None or thread.is_deleted:
             raise LookupError("本地会话不存在")
         now = utcnow()
         existing = db.scalars(
@@ -216,7 +216,7 @@ def list_collection_links(thread_id: int | None = None) -> dict[str, Any]:
     with session_scope() as db:
         stmt = select(CollectionLink, LocalThread.title).join(
             LocalThread, LocalThread.id == CollectionLink.thread_id
-        )
+        ).where(LocalThread.is_deleted.is_(False))
         if thread_id is not None:
             stmt = stmt.where(CollectionLink.thread_id == thread_id)
         rows = db.execute(
@@ -285,7 +285,8 @@ def resolve_public_collection(token: Any, password: str | None = None) -> dict[s
             raise CollectionLocked("需要访问密码")
         if status == "full":
             raise CollectionFull("收集链接已达到提交上限")
-        if db.get(LocalThread, link.thread_id) is None:
+        thread = db.get(LocalThread, link.thread_id)
+        if thread is None or thread.is_deleted:
             return None
         return {
             "token": link.token,
@@ -326,7 +327,7 @@ def commit_collection_submission(
         if status == "full":
             raise CollectionFull("收集链接已达到提交上限")
         thread = db.get(LocalThread, link.thread_id)
-        if thread is None:
+        if thread is None or thread.is_deleted:
             return None
 
         conditions = [

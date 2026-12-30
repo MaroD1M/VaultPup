@@ -496,6 +496,8 @@ class LocalReply(Base):
     message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"))
     author: Mapped[str | None] = mapped_column(String(255))
     text: Mapped[str | None] = mapped_column(Text)
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
@@ -505,7 +507,10 @@ class LocalReply(Base):
         back_populates="reply", cascade="all, delete-orphan"
     )
 
-    __table_args__ = (Index("ix_local_replies_message", "message_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_local_replies_message", "message_id", "created_at"),
+        Index("ix_local_replies_trash", "is_deleted", "deleted_at"),
+    )
 
 
 class LocalAttachment(Base):
@@ -535,6 +540,8 @@ class LocalThread(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False, default="本地会话")
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
@@ -542,6 +549,10 @@ class LocalThread(Base):
 
     messages: Mapped[list["LocalThreadMessage"]] = relationship(
         back_populates="thread", cascade="all, delete-orphan"
+    )
+
+    __table_args__ = (
+        Index("ix_local_threads_trash", "is_deleted", "deleted_at"),
     )
 
 
@@ -560,6 +571,8 @@ class LocalThreadMessage(Base):
     origin: Mapped[str] = mapped_column(String(16), default="local", nullable=False)
     collection_token: Mapped[str | None] = mapped_column(String(64))
     text: Mapped[str | None] = mapped_column(Text)
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
@@ -572,6 +585,8 @@ class LocalThreadMessage(Base):
 
     __table_args__ = (
         Index("ix_local_thread_messages_thread", "thread_id", "created_at"),
+        Index("ix_local_thread_messages_thread_active", "thread_id", "is_deleted", "created_at"),
+        Index("ix_local_thread_messages_trash", "is_deleted", "deleted_at"),
     )
 
 

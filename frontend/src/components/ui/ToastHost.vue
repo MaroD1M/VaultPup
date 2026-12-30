@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { dismissToast, useToasts } from "../../lib/toast";
+import { dismissToast, runToastAction, useToasts } from "../../lib/toast";
 
 const toasts = useToasts();
 </script>
@@ -10,11 +10,10 @@ const toasts = useToasts();
     aria-live="polite"
     aria-atomic="false"
   >
-    <button
+    <div
       v-for="item in toasts.items"
       :key="item.id"
-      type="button"
-      class="pointer-events-auto max-w-[min(100%,28rem)] rounded-full border px-3.5 py-2 text-meta shadow-depth-overlay backdrop-blur"
+      class="pointer-events-auto flex max-w-[min(100%,28rem)] items-start gap-2 rounded-2xl border px-3.5 py-2 text-meta shadow-depth-overlay backdrop-blur"
       :class="
         item.type === 'error'
           ? 'border-danger/40 bg-danger/15 text-danger'
@@ -23,9 +22,22 @@ const toasts = useToasts();
             : 'border-success/40 bg-success/15 text-success'
       "
       :role="item.type === 'error' ? 'alert' : 'status'"
-      @click="dismissToast(item.id)"
     >
-      {{ item.message }}
-    </button>
+      <button
+        type="button"
+        class="min-w-0 break-words py-0.5 text-left"
+        @click="dismissToast(item.id)"
+      >
+        {{ item.message }}
+      </button>
+      <button
+        v-if="item.action"
+        type="button"
+        class="shrink-0 rounded-full px-2 py-0.5 font-medium underline decoration-current/40 underline-offset-2 hover:bg-current/10"
+        @click="runToastAction(item.id)"
+      >
+        {{ item.action.label }}
+      </button>
+    </div>
   </div>
 </template>

@@ -168,6 +168,8 @@ function connectPrefEvents() {
       const data = JSON.parse(event.data);
       if (data.type === "conversation-prefs" && data.kind === "local") {
         scheduleThreadListRefresh();
+      } else if (data.type === "chats-changed") {
+        scheduleThreadListRefresh();
       } else if (data.type === "local-thread-message") {
         scheduleThreadListRefresh();
         const threadId = Number(data.thread_id);
@@ -288,6 +290,18 @@ async function focusLocalMessage(messageId: number): Promise<boolean> {
   return true;
 }
 
+async function revealMessage(threadId: number, messageId: number): Promise<boolean> {
+  if (await focusLocalMessage(messageId)) return true;
+  for (let page = 0; page < 10; page += 1) {
+    if (activeThreadId.value !== threadId || olderCursor.value == null) break;
+    const before = messages.value.length;
+    await loadOlderMessages();
+    if (messages.value.length === before) break;
+    if (await focusLocalMessage(messageId)) return true;
+  }
+  return false;
+}
+
 async function loadThreads() {
   loadingThreads.value = true;
   try {
@@ -302,7 +316,7 @@ async function loadThreads() {
           : threads.value[0].id;
       await selectThread(initialThread);
       if (requestedThread === initialThread && requestedMessage != null) {
-        const found = await focusLocalMessage(requestedMessage);
+        const found = await revealMessage(initialThread, requestedMessage);
         if (!found) showToast(t("local.messageNotFound"), "error");
       }
     } else if (activeThreadId.value && !threads.value.some((item) => item.id === activeThreadId.value)) {
@@ -319,6 +333,8 @@ async function loadThreads() {
 
 let messagesSeq = 0;
 let suppressSearchWatch = false;
+let scrollPinToken = 0;
+let scrollPinUntil = 0;
 
 function cancelSearchTimer() {
   if (searchTimer) {
@@ -327,21 +343,49 @@ function cancelSearchTimer() {
   }
 }
 
+function onUserScrollIntent() {
+  scrollPinToken += 1;
+  scrollPinUntil = 0;
+}
+
 function scrollToLatest(behavior: ScrollBehavior = "auto") {
   const container = scroller.value;
   if (!container || !followLatest.value) return;
-  container.scrollTo({ top: container.scrollHeight, behavior });
+  if (behavior !== "auto") {
+    scrollPinToken += 1;
+    container.scrollTo({ top: container.scrollHeight, behavior });
+    return;
+  }
+  const token = ++scrollPinToken;
+  scrollPinUntil = Date.now() + 600;
+  let frames = 0;
+  const pin = () => {
+    if (token !== scrollPinToken || !followLatest.value) return;
+    const el = scroller.value;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    frames += 1;
+    if (frames < 30) {
+      window.requestAnimationFrame(pin);
+    } else {
+      scrollPinUntil = 0;
+    }
+  };
+  void nextTick(pin);
 }
 
 function onScrollerScroll() {
   const container = scroller.value;
   if (!container) return;
+  if (loadingMessages.value || Date.now() < scrollPinUntil) return;
   followLatest.value =
     container.scrollHeight - container.scrollTop - container.clientHeight < 72;
 }
 
 function onMessageMediaLoad() {
-  window.requestAnimationFrame(() => scrollToLatest("auto"));
+  window.requestAnimationFrame(() => {
+    if (followLatest.value) scrollToLatest("auto");
+  });
 }
 
 async function loadMessages(threadId: number, keyword = searchQuery.value) {
@@ -356,8 +400,10 @@ async function loadMessages(threadId: number, keyword = searchQuery.value) {
     messages.value = result.items || [];
     hasMoreOlder.value = Boolean(result.has_more) && !keyword.trim();
     olderCursor.value = result.next_cursor ?? null;
+    loadingMessages.value = false;
     if (!keyword.trim()) {
       await nextTick();
+      followLatest.value = true;
       scrollToLatest();
     }
   } catch (e) {
@@ -401,6 +447,8 @@ async function loadOlderMessages() {
 
 async function selectThread(id: number) {
   activeThreadId.value = id;
+  scrollPinToken += 1;
+  scrollPinUntil = 0;
   pendingNewMessages.value = 0;
   threadDrawerOpen.value = false;
   if (renamingThread.value) {
@@ -792,6 +840,20 @@ async function removeThread(thread: LocalThread) {
         suppressSearchWatch = false;
       }
     }
+    showToast(t("local.threadMovedToTrash"), "info", 8000, {
+      label: t("common.undo"),
+      run: async () => {
+        try {
+          await api.restoreLocalThread(thread.id);
+          await loadThreads();
+          if (threads.value.some((item) => item.id === thread.id)) {
+            await selectThread(thread.id);
+          }
+        } catch {
+          showToast(t("local.undoFailed"), "error");
+        }
+      },
+    });
   } catch (e) {
     error.value = (e as Error).message || t("local.deleteFailed");
   }
@@ -946,8 +1008,11 @@ async function send() {
       files.value,
       replyTarget.value?.id ?? null,
     );
+    const alreadyLoaded =
+      activeThreadId.value === threadId &&
+      messages.value.some((item) => item.id === message.id);
     if (activeThreadId.value === threadId) {
-      if (!searchQuery.value.trim()) {
+      if (!searchQuery.value.trim() && !alreadyLoaded) {
         followLatest.value = true;
         messages.value.push(message);
       }
@@ -956,7 +1021,7 @@ async function send() {
       replyTarget.value = null;
     }
     const thread = threads.value.find((item) => item.id === threadId);
-    if (thread) {
+    if (thread && !alreadyLoaded) {
       thread.message_count += 1;
       thread.last_message_at = message.created_at;
       thread.updated_at = message.created_at;
@@ -989,7 +1054,11 @@ function replyPreview(message: LocalThreadMessage): string {
 function jumpToMessage(id: number | null) {
   if (!id) return;
   const element = document.getElementById(`local-message-${id}`);
-  element?.scrollIntoView({ behavior: "smooth", block: "center" });
+  if (!element) {
+    showToast(t("local.messageNotFound"), "error");
+    return;
+  }
+  element.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
 function startEdit(message: LocalThreadMessage) {
@@ -1059,6 +1128,22 @@ async function removeMessage(message: LocalThreadMessage) {
     if (editingId.value === message.id) cancelEdit();
     const thread = threads.value.find((item) => item.id === message.thread_id);
     if (thread && thread.message_count > 0) thread.message_count -= 1;
+    const threadId = message.thread_id;
+    const messageId = message.id;
+    showToast(t("local.movedToTrash"), "info", 8000, {
+      label: t("common.undo"),
+      run: async () => {
+        try {
+          await api.restoreLocalThreadMessage(messageId);
+          if (activeThreadId.value === threadId) {
+            await loadMessages(threadId, searchQuery.value);
+          }
+          void loadThreads();
+        } catch {
+          showToast(t("local.undoFailed"), "error");
+        }
+      },
+    });
   } catch (e) {
     error.value = (e as Error).message || t("local.deleteFailed");
   }
@@ -1357,6 +1442,10 @@ onMounted(() => {
           class="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5"
           @scroll.passive="onScrollerScroll"
           @load.capture="onMessageMediaLoad"
+          @wheel.passive="onUserScrollIntent"
+          @touchmove.passive="onUserScrollIntent"
+          @pointerdown.passive="onUserScrollIntent"
+          @keydown="onUserScrollIntent"
         >
           <p
             v-if="loadingThreads && !threads.length"

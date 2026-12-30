@@ -32,9 +32,16 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api\//, /^\/media\//, /^\/healthz/, /^\/ws/],
+        navigateFallbackDenylist: [
+          /^\/api\//,
+          /^\/media\//,
+          /^\/healthz/,
+          /^\/ws/,
+          /^\/legal\//,
+          /^\/docs\//,
+        ],
         cleanupOutdatedCaches: true,
-        globPatterns: ["**/*.{js,css,html,svg,png,webp,wasm}"],
+        globPatterns: ["**/*.{js,css,html,svg,png,webp,wasm,txt,md}"],
         runtimeCaching: [
           {
             urlPattern: /^https?:\/\/[^/]+\/api\//,

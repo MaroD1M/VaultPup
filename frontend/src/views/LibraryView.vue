@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import {
   api,
@@ -71,11 +71,30 @@ const isSharesTab = computed(() => active.value === "shares");
 const items = ref<Msg[]>([]);
 const loading = ref(false);
 const failed = ref(false);
+const staleNotice = ref(false);
 const detailId = ref<number | null>(null);
 const favoritesHasMore = ref(false);
 const favoritesOffset = ref(0);
 const loadingMoreFavorites = ref(false);
 let loadSeq = 0;
+
+interface CachedMessageList {
+  items: Msg[];
+  offset?: number;
+  hasMore?: boolean;
+}
+const messageCache = new Map<string, CachedMessageList>();
+
+function messageCacheKey(tab: Tab): string | null {
+  if (tab === "favorites") return "favorites";
+  if (tab === "tags") {
+    return selectedTagId.value != null ? `tag:${selectedTagId.value}` : null;
+  }
+  if (tab === "folders") {
+    return selectedFolderId.value != null ? `folder:${selectedFolderId.value}` : null;
+  }
+  return null;
+}
 
 const tagsList = ref<Tag[]>([]);
 const tagsLoading = ref(false);
@@ -245,6 +264,21 @@ const tabs: { key: Tab; label: string }[] = [
   { key: "shares", label: "library.tabShares" },
 ];
 
+function onTabKeydown(event: KeyboardEvent, index: number) {
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  event.preventDefault();
+  let next = index;
+  if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+  if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
+  if (event.key === "Home") next = 0;
+  if (event.key === "End") next = tabs.length - 1;
+  active.value = tabs[next].key;
+  void nextTick(() => {
+    const parent = (event.currentTarget as HTMLElement | null)?.parentElement;
+    parent?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+  });
+}
+
 const libraryScope = computed(() => {
   if (active.value === "favorites") {
     return { key: "library:favorites", label: t("library.tabFavorites") };
@@ -364,47 +398,71 @@ const folderMoveOptions = computed(() => {
   return foldersList.value.filter((folder) => !blocked.has(folder.id));
 });
 
-async function loadTagsList() {
-  if (tagsLoaded.value) return;
-  tagsLoading.value = true;
-  tagsFailed.value = false;
+async function loadTagsList(force = false) {
+  if (tagsLoaded.value && !force) return;
+  const silent = tagsLoaded.value;
+  if (!silent) {
+    tagsLoading.value = true;
+    tagsFailed.value = false;
+  }
   try {
     const data = await api.listTags();
     tagsList.value = data.items || [];
     tagsLoaded.value = true;
+    if (silent) staleNotice.value = false;
   } catch {
-    tagsFailed.value = true;
+    if (silent) {
+      staleNotice.value = true;
+    } else {
+      tagsFailed.value = true;
+    }
   } finally {
-    tagsLoading.value = false;
+    if (!silent) tagsLoading.value = false;
   }
 }
 
 async function loadFoldersList(force = false) {
   if (foldersLoaded.value && !force) return;
-  foldersLoading.value = true;
-  foldersFailed.value = false;
+  const silent = foldersLoaded.value;
+  if (!silent) {
+    foldersLoading.value = true;
+    foldersFailed.value = false;
+  }
   try {
     const data = await api.listFolders();
     foldersList.value = data.items || [];
     foldersLoaded.value = true;
+    if (silent) staleNotice.value = false;
   } catch {
-    foldersFailed.value = true;
+    if (silent) {
+      staleNotice.value = true;
+    } else {
+      foldersFailed.value = true;
+    }
   } finally {
-    foldersLoading.value = false;
+    if (!silent) foldersLoading.value = false;
   }
 }
 
-async function loadRemindersList() {
-  remindersLoading.value = true;
-  remindersFailed.value = false;
+async function loadRemindersList(silent = false) {
+  if (silent && remindersLoading.value) return;
+  if (!silent) {
+    remindersLoading.value = true;
+    remindersFailed.value = false;
+  }
   try {
     const data = await api.listReminders("pending", 100);
     remindersList.value = data.items || [];
+    staleNotice.value = false;
   } catch {
-    remindersFailed.value = true;
-    remindersList.value = [];
+    if (silent) {
+      staleNotice.value = true;
+    } else {
+      remindersFailed.value = true;
+      remindersList.value = [];
+    }
   } finally {
-    remindersLoading.value = false;
+    if (!silent) remindersLoading.value = false;
   }
 }
 
@@ -425,9 +483,12 @@ async function loadShares(silent = false) {
     if (seq !== sharesLoadSeq) return;
     sharesList.value = shareData.items || [];
     collectionsList.value = collectionData.items || [];
+    staleNotice.value = false;
   } catch {
     if (seq !== sharesLoadSeq) return;
-    if (!silent) {
+    if (silent) {
+      staleNotice.value = true;
+    } else {
       sharesFailed.value = true;
       sharesList.value = [];
       collectionsList.value = [];
@@ -438,17 +499,27 @@ async function loadShares(silent = false) {
   }
 }
 
-function refreshSharesInBackground() {
-  if (active.value !== "shares" || document.hidden || simpleBulkActive.value) return;
-  void loadShares(true);
+function refreshActiveInBackground() {
+  if (document.hidden || simpleBulkActive.value) return;
+  if (active.value === "shares") {
+    void loadShares(true);
+    return;
+  }
+  if (active.value === "reminders") {
+    void loadRemindersList(true);
+    return;
+  }
+  if (active.value === "tags") void loadTagsList(true);
+  if (active.value === "folders") void loadFoldersList(true);
+  if (isMessageTab.value) void loadCurrent();
 }
 
 function onLibraryWindowFocus() {
-  refreshSharesInBackground();
+  refreshActiveInBackground();
 }
 
 function onLibraryVisibilityChange() {
-  if (!document.hidden) refreshSharesInBackground();
+  if (!document.hidden) refreshActiveInBackground();
 }
 
 async function revokeEntry(entry: ShareEntry) {
@@ -732,29 +803,58 @@ function reminderSummary(reminder: Reminder): string {
   return message.text || message.caption || `#${message.id}`;
 }
 
+function useCachedMessages(cached: CachedMessageList | undefined) {
+  if (cached) {
+    items.value = cached.items;
+    loading.value = false;
+  } else {
+    items.value = [];
+    loading.value = true;
+  }
+}
+
 async function loadCurrent() {
   const seq = ++loadSeq;
   const tab = active.value;
   failed.value = false;
+  staleNotice.value = false;
   if (tab === "shares") return;
   if (tab === "reminders") {
     await loadRemindersList();
     return;
   }
   if (tab === "favorites") {
-    loading.value = true;
-    favoritesHasMore.value = false;
-    favoritesOffset.value = 0;
+    const key = "favorites";
+    const cached = messageCache.get(key);
+    useCachedMessages(cached);
+    if (cached) {
+      favoritesOffset.value = cached.offset ?? cached.items.length;
+      favoritesHasMore.value = Boolean(cached.hasMore);
+    } else {
+      favoritesOffset.value = 0;
+      favoritesHasMore.value = false;
+    }
     try {
       const data = await api.listFavorites(200, 0);
       if (seq !== loadSeq || active.value !== "favorites") return;
-      items.value = data.items || [];
-      favoritesOffset.value = items.value.length;
+      const nextItems = data.items || [];
+      items.value = nextItems;
+      favoritesOffset.value = nextItems.length;
       favoritesHasMore.value = Boolean(data.has_more);
+      messageCache.set(key, {
+        items: nextItems,
+        offset: nextItems.length,
+        hasMore: Boolean(data.has_more),
+      });
+      staleNotice.value = false;
     } catch {
       if (seq === loadSeq && active.value === "favorites") {
-        failed.value = true;
-        items.value = [];
+        if (cached) {
+          staleNotice.value = true;
+        } else {
+          failed.value = true;
+          items.value = [];
+        }
       }
     } finally {
       if (seq === loadSeq) loading.value = false;
@@ -769,15 +869,24 @@ async function loadCurrent() {
       loading.value = false;
       return;
     }
-    loading.value = true;
+    const key = `tag:${tagId}`;
+    const cached = messageCache.get(key);
+    useCachedMessages(cached);
     try {
       const data = await api.listTagMessages(tagId, 50);
       if (seq !== loadSeq || active.value !== "tags" || selectedTagId.value !== tagId) return;
-      items.value = data.items || [];
+      const nextItems = data.items || [];
+      items.value = nextItems;
+      messageCache.set(key, { items: nextItems });
+      staleNotice.value = false;
     } catch {
       if (seq === loadSeq && active.value === "tags" && selectedTagId.value === tagId) {
-        failed.value = true;
-        items.value = [];
+        if (cached) {
+          staleNotice.value = true;
+        } else {
+          failed.value = true;
+          items.value = [];
+        }
       }
     } finally {
       if (seq === loadSeq) loading.value = false;
@@ -791,15 +900,24 @@ async function loadCurrent() {
     loading.value = false;
     return;
   }
-  loading.value = true;
+  const key = `folder:${folderId}`;
+  const cached = messageCache.get(key);
+  useCachedMessages(cached);
   try {
     const data = await api.listFolderMessages(folderId, 50);
     if (seq !== loadSeq || active.value !== "folders" || selectedFolderId.value !== folderId) return;
-    items.value = data.items || [];
+    const nextItems = data.items || [];
+    items.value = nextItems;
+    messageCache.set(key, { items: nextItems });
+    staleNotice.value = false;
   } catch {
     if (seq === loadSeq && active.value === "folders" && selectedFolderId.value === folderId) {
-      failed.value = true;
-      items.value = [];
+      if (cached) {
+        staleNotice.value = true;
+      } else {
+        failed.value = true;
+        items.value = [];
+      }
     }
   } finally {
     if (seq === loadSeq) loading.value = false;
@@ -814,12 +932,18 @@ async function loadMoreFavorites() {
     const data = await api.listFavorites(200, favoritesOffset.value);
     if (seq !== loadSeq || active.value !== "favorites") return;
     const seen = new Set(items.value.map((item) => item.id));
-    items.value = [
+    const nextItems = [
       ...items.value,
       ...(data.items || []).filter((item) => !seen.has(item.id)),
     ];
+    items.value = nextItems;
     favoritesOffset.value += (data.items || []).length;
     favoritesHasMore.value = Boolean(data.has_more);
+    messageCache.set("favorites", {
+      items: nextItems,
+      offset: favoritesOffset.value,
+      hasMore: favoritesHasMore.value,
+    });
   } catch (e: any) {
     showToast(e?.message || t("chat.loadMoreFailed"), "error");
   } finally {
@@ -874,6 +998,7 @@ async function deleteFolder() {
   folderActionError.value = "";
   try {
     await api.deleteFolder(folder.id);
+    messageCache.delete(`folder:${folder.id}`);
     selectedFolderId.value = null;
     folderShareOpen.value = false;
     items.value = [];
@@ -925,26 +1050,45 @@ function onDetailClose() {
   if (isSharesTab.value) void loadShares();
 }
 
+function onDetailChanged() {
+  if (active.value === "tags") void loadTagsList(true);
+  if (active.value === "folders") void loadFoldersList(true);
+  void loadCurrent();
+}
+
 function onDetailDeleted() {
   detailId.value = null;
-  void loadCurrent();
+  onDetailChanged();
 }
 
 function summary(m: Msg): string {
   return m.text || m.caption || `[${contentTypeLabel(m.content_type)}]`;
 }
 
-watch(active, async (tab) => {
+watch(active, (tab) => {
   cancelSimpleBulk();
   if (!messageTabs.includes(tab)) selection.stop();
-  if (messageTabs.includes(tab)) items.value = [];
-  favoritesHasMore.value = false;
-  favoritesOffset.value = 0;
-  if (tab === "tags") await loadTagsList();
-  if (tab === "folders") await loadFoldersList();
   if (tab === "shares") {
-    await loadShares();
+    void loadShares();
     return;
+  }
+  if (tab === "tags") {
+    if (!tagsLoaded.value) {
+      void loadTagsList().then(() => {
+        if (active.value === "tags") void loadCurrent();
+      });
+      return;
+    }
+    void loadTagsList(true);
+  }
+  if (tab === "folders") {
+    if (!foldersLoaded.value) {
+      void loadFoldersList().then(() => {
+        if (active.value === "folders") void loadCurrent();
+      });
+      return;
+    }
+    void loadFoldersList(true);
   }
   void loadCurrent();
 });
@@ -995,19 +1139,26 @@ onMounted(() => {
     />
 
     <div class="toolbar flex-nowrap gap-1 overflow-x-auto">
-      <div class="workspace-form flex gap-1">
+      <div
+        class="workspace-form flex snap-x gap-1"
+        role="tablist"
+        :aria-label="t('library.tabs')"
+      >
       <button
-        v-for="tab in tabs"
+        v-for="(tab, index) in tabs"
         :key="tab.key"
         type="button"
-        class="shrink-0 rounded-full px-3.5 py-1.5 text-body transition-colors"
+        role="tab"
+        class="shrink-0 snap-start rounded-full px-3.5 py-1.5 text-body transition-colors"
         :class="
           active === tab.key
             ? 'bg-accent/10 font-medium text-accent'
             : 'text-muted hover:bg-panel2/70 hover:text-fg'
         "
-        :aria-pressed="active === tab.key"
+        :aria-selected="active === tab.key"
+        :tabindex="active === tab.key ? 0 : -1"
         @click="active = tab.key"
+        @keydown="onTabKeydown($event, index)"
       >
         {{ t(tab.label) }}
       </button>
@@ -1015,11 +1166,24 @@ onMounted(() => {
     </div>
 
     <div class="workspace-form flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6">
+      <p
+        v-if="staleNotice"
+        class="mb-3 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-meta text-warning"
+        role="status"
+      >
+        {{ t("library.staleNotice") }}
+      </p>
       <div
         v-if="active === 'tags' && (tagsLoading || tagsFailed || tagsList.length)"
         class="mb-3"
       >
-        <p v-if="tagsLoading" class="text-meta text-muted">{{ t("common.loading") }}</p>
+        <div v-if="tagsLoading" class="flex flex-wrap gap-1.5" aria-hidden="true">
+          <span
+            v-for="index in 4"
+            :key="index"
+            class="chip h-7 w-16 animate-pulse border-line/50 bg-panel2/70"
+          ></span>
+        </div>
         <div
           v-else-if="tagsFailed"
           class="flex flex-wrap items-center gap-2 text-meta text-danger"
@@ -1052,7 +1216,11 @@ onMounted(() => {
         v-if="active === 'folders' && (foldersLoading || foldersFailed || foldersList.length)"
         class="mb-3 space-y-2"
       >
-        <p v-if="foldersLoading" class="text-meta text-muted">{{ t("common.loading") }}</p>
+        <div
+          v-if="foldersLoading"
+          class="h-9 max-w-sm animate-pulse rounded-lg border border-line/50 bg-panel2/70"
+          aria-hidden="true"
+        ></div>
         <div
           v-else-if="foldersFailed"
           class="flex flex-wrap items-center gap-2 text-meta text-danger"
@@ -1160,6 +1328,7 @@ onMounted(() => {
           :count="3"
           :label="t('common.loading')"
         />
+        <div v-else-if="remindersLoading" class="min-h-[8rem]" aria-hidden="true"></div>
         <ErrorState
           v-else-if="remindersFailed"
           :title="t('library.loadFailed')"
@@ -1222,6 +1391,7 @@ onMounted(() => {
           :count="3"
           :label="t('common.loading')"
         />
+        <div v-else-if="sharesLoading" class="min-h-[8rem]" aria-hidden="true"></div>
         <ErrorState
           v-else-if="sharesFailed"
           :title="t('library.loadFailed')"
@@ -1411,6 +1581,7 @@ onMounted(() => {
           :count="4"
           :label="t('common.loading')"
         />
+        <div v-else-if="showLoading" class="min-h-[8rem]" aria-hidden="true"></div>
         <ErrorState
           v-else-if="failed"
           :title="t('library.loadFailed')"
@@ -1535,7 +1706,7 @@ onMounted(() => {
       v-if="detailId !== null"
       :message-id="detailId"
       @close="onDetailClose"
-      @changed="loadCurrent"
+      @changed="onDetailChanged"
       @deleted="onDetailDeleted"
     />
   </div>

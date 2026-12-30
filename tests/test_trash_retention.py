@@ -280,3 +280,133 @@ def test_manual_trash_purge_requires_csrf_header():
         headers={"X-CSRF-Token": token},
     )
     assert allowed.status_code == 200
+
+
+def test_local_content_auto_purge_removes_files_and_links(tmp_path):
+    from vaultpup.db import local_trash
+    from vaultpup.db.models import (
+        LocalReply,
+        LocalThread,
+        LocalThreadAttachment,
+        LocalThreadMessage,
+    )
+
+    attachment_file = tmp_path / "local.bin"
+    attachment_file.write_bytes(b"local")
+    reply_message_id = _create_message(99, is_deleted=False)
+    with session_scope() as db:
+        thread = LocalThread(
+            title="过期会话",
+            is_deleted=True,
+            deleted_at=NOW - timedelta(days=4),
+        )
+        db.add(thread)
+        db.flush()
+        message = LocalThreadMessage(
+            thread_id=thread.id,
+            text="旧本地消息",
+            is_deleted=True,
+            deleted_at=NOW - timedelta(days=4),
+        )
+        db.add(message)
+        db.flush()
+        db.add(
+            LocalThreadAttachment(
+                message_id=message.id,
+                file_name="local.bin",
+                storage_path=str(attachment_file),
+            )
+        )
+        active_thread = LocalThread(title="活跃会话")
+        db.add(active_thread)
+        db.flush()
+        active_message = LocalThreadMessage(
+            thread_id=active_thread.id,
+            text="保留",
+        )
+        db.add(active_message)
+        db.flush()
+        reply = LocalReply(
+            message_id=reply_message_id,
+            text="旧本地回复",
+            is_deleted=True,
+            deleted_at=NOW - timedelta(days=4),
+        )
+        db.add(reply)
+        db.flush()
+        thread_id = thread.id
+        active_thread_id = active_thread.id
+
+    preview = repository.purge_expired_trash(3, now=NOW, dry_run=True)
+    assert preview["local_candidates"] == 2
+    assert repository.purge_expired_trash(3, now=NOW, dry_run=True)["candidates"] >= 2
+
+    result = repository.purge_expired_trash(3, now=NOW)
+
+    assert result["local_purged"] == 2
+    assert result["purged"] == 2
+    assert result["deleted_files"] == 1
+    assert not attachment_file.exists()
+    with session_scope() as db:
+        from vaultpup.db.models import LocalThread as LT
+
+        assert db.get(LT, thread_id) is None
+        assert db.get(LT, active_thread_id) is not None
+        assert local_trash.list_local_trash() == []
+
+
+def test_local_trash_pagination_kind_and_keyword():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from vaultpup.db.models import LocalThread, LocalThreadMessage
+    from vaultpup.web.local_routes import router as local_router
+
+    client_app = FastAPI()
+    client_app.include_router(local_router)
+    client_app.dependency_overrides[require_user] = lambda: "tester"
+    client = TestClient(client_app)
+
+    with session_scope() as db:
+        thread = LocalThread(title="分页会话")
+        db.add(thread)
+        db.flush()
+        thread_id = thread.id
+        for index in range(3):
+            db.add(
+                LocalThreadMessage(
+                    thread_id=thread_id,
+                    text=f"分页关键词 {index}",
+                    is_deleted=True,
+                    deleted_at=NOW,
+                )
+            )
+        db.add(
+            LocalThreadMessage(
+                thread_id=thread_id,
+                text="另一个内容",
+                is_deleted=True,
+                deleted_at=NOW,
+            )
+        )
+
+    first = client.get("/api/trash/local", params={"limit": 2}).json()
+    assert len(first["items"]) == 2
+    assert first["next_offset"] == 2
+    second = client.get(
+        "/api/trash/local", params={"limit": 2, "offset": first["next_offset"]}
+    ).json()
+    assert len(second["items"]) == 2
+    assert second["next_offset"] is None
+
+    filtered = client.get(
+        "/api/trash/local",
+        params={"kind": "local_message", "q": "分页关键词"},
+    ).json()
+    assert len(filtered["items"]) == 3
+    assert all("分页关键词" in (item["text"] or "") for item in filtered["items"])
+
+    no_match = client.get(
+        "/api/trash/local", params={"kind": "local_message", "q": "不存在"}
+    ).json()
+    assert no_match["items"] == []

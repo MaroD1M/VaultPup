@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from sqlalchemy import String, and_, case, cast, func, select
+from sqlalchemy import String, and_, case, cast, func, or_, select
 from sqlalchemy.orm import selectinload
 
 from vaultpup.db.models import (
@@ -561,15 +561,35 @@ def restore_message(message_id: int) -> bool:
         return True
 
 
-def list_trash(limit: int = 100) -> list[Message]:
+def list_trash(limit: int = 100, offset: int = 0, q: str | None = None) -> list[Message]:
+    safe_limit = max(1, min(int(limit), 1000))
+    safe_offset = max(0, int(offset))
+    keyword = (q or "").strip()
     with session_scope() as db:
+        stmt = (
+            select(Message)
+            .options(selectinload(Message.media))
+            .where(Message.is_deleted.is_(True))
+        )
+        if keyword:
+            escaped = (
+                keyword.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            pattern = f"%{escaped}%"
+            stmt = stmt.where(
+                or_(
+                    Message.text.like(pattern, escape="\\"),
+                    Message.caption.like(pattern, escape="\\"),
+                    Message.sender_name.like(pattern, escape="\\"),
+                )
+            )
         return list(
             db.scalars(
-                select(Message)
-                .options(selectinload(Message.media))
-                .where(Message.is_deleted.is_(True))
-                .order_by(Message.deleted_at.desc(), Message.id.desc())
-                .limit(max(1, min(limit, 200)))
+                stmt.order_by(Message.deleted_at.desc(), Message.id.desc())
+                .limit(safe_limit)
+                .offset(safe_offset)
             )
         )
 
@@ -616,11 +636,19 @@ def purge_expired_trash(
         "deleted_files": 0,
         "failed_files": 0,
         "share_links": 0,
+        "local_candidates": 0,
+        "local_purged": 0,
     }
     if days <= 0:
         return result
+    from vaultpup.db import local_trash
+
     message_ids = list_expired_trash_message_ids(days, now=now, limit=limit)
-    result["candidates"] = len(message_ids)
+    local_preview = local_trash.purge_expired_local_trash(
+        days, now=now, dry_run=True, limit=limit
+    )
+    result["candidates"] = len(message_ids) + local_preview["candidates"]
+    result["local_candidates"] = local_preview["candidates"]
     if dry_run:
         return result
     for message_id in message_ids:
@@ -642,6 +670,17 @@ def purge_expired_trash(
                 log.warning("trash_purge_file_failed", path=str(raw), error=str(exc))
                 continue
             result["deleted_files"] = int(result["deleted_files"]) + 1
+    local_result = local_trash.purge_expired_local_trash(
+        days, now=now, dry_run=False, limit=limit
+    )
+    result["local_candidates"] = local_result["candidates"]
+    result["candidates"] = len(message_ids) + local_result["candidates"]
+    result["local_purged"] = local_result["purged"]
+    result["purged"] = int(result["purged"]) + local_result["purged"]
+    result["failed"] = int(result["failed"]) + local_result["failed"]
+    result["deleted_files"] = int(result["deleted_files"]) + local_result["deleted_files"]
+    result["failed_files"] = int(result["failed_files"]) + local_result["failed_files"]
+    result["share_links"] = int(result["share_links"]) + local_result["share_links"]
     return result
 
 

@@ -172,6 +172,8 @@ CREATE TABLE local_replies (
     message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
     author     TEXT,
     text       TEXT,
+    is_deleted INTEGER NOT NULL DEFAULT 0,
+    deleted_at TEXT,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
@@ -192,6 +194,8 @@ CREATE INDEX ix_local_attachments_reply ON local_attachments(reply_id);
 CREATE TABLE local_threads (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     title      TEXT NOT NULL,
+    is_deleted INTEGER NOT NULL DEFAULT 0,
+    deleted_at TEXT,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
@@ -205,6 +209,8 @@ CREATE TABLE local_thread_messages (
     origin      TEXT NOT NULL DEFAULT 'local',  -- local / collection
     collection_token TEXT,                      -- 收集来源链接（仅内部，不对外返回）
     text        TEXT,
+    is_deleted  INTEGER NOT NULL DEFAULT 0,
+    deleted_at  TEXT,
     created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
     updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
@@ -493,7 +499,7 @@ class SearchBackend(Protocol):
 ## 6. 迁移与初始化
 
 - 已提供 Alembic `0001_initial`（全部 ORM 表/索引；不含 FTS5，FTS 由 `db/search.ensure_index` 建）与
-  `0002_media_thumb`、`0003_custom_emojis`、`0004_push_subscriptions`（历史遗留，已由 `0007_drop_web_push` 删除）、`0005_share_password_stats`、`0006_message_revisions`、`0007_drop_web_push`、`0008_saved_searches`、`0009_soft_delete`、`0010_cached_avatars`、`0011`–`0017`（本地编辑/回复/会话/缩略图）、`0018_user_profiles`、`0019_hot_query_indexes`。
+  `0002_media_thumb`、`0003_custom_emojis`、`0004_push_subscriptions`（历史遗留，已由 `0007_drop_web_push` 删除）、`0005_share_password_stats`、`0006_message_revisions`、`0007_drop_web_push`、`0008_saved_searches`、`0009_soft_delete`、`0010_cached_avatars`、`0011`–`0017`（本地编辑/回复/会话/缩略图）、`0018_user_profiles`、`0019_hot_query_indexes`、`0020_conversation_prefs`、`0021_collection_links`、`0022_local_message_origin`、`0023_local_trash`、`0024_local_trash_indexes`。
 - `vaultpup db upgrade` 启动桥接（幂等）：
   - 空库 → `alembic upgrade head`；
   - 旧库（有表、无 `alembic_version`）→ `create_all + 补列/索引` → `alembic stamp head`；

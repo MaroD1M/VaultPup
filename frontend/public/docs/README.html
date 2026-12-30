@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>README · VaultPup</title>
+    <style>
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #0c0e12; color: #e6e9ef; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.7; }
+main { width: min(100% - 2rem, 60rem); margin: 0 auto; padding: 2.25rem 0 4rem; }
+nav { margin-bottom: 1.25rem; font-size: 0.875rem; }
+a { color: #7aa7ff; text-decoration: underline; text-underline-offset: 2px; }
+h1 { font-size: 1.6rem; margin: 0 0 1rem; }
+h2 { font-size: 1.25rem; margin: 2rem 0 0.75rem; border-bottom: 1px solid #2a303c; padding-bottom: 0.35rem; }
+h3 { font-size: 1.05rem; margin: 1.5rem 0 0.5rem; }
+p, li, td, th { font-size: 0.9375rem; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85em; background: #141821; border: 1px solid #2a303c; border-radius: 0.3rem; padding: 0.1rem 0.3rem; }
+pre { overflow-x: auto; padding: 1rem; border: 1px solid #2a303c; border-radius: 0.75rem; background: #141821; }
+pre code { background: none; border: 0; padding: 0; }
+blockquote { margin: 1rem 0; padding: 0.25rem 1rem; border-left: 3px solid #4b5563; color: #b6bfce; }
+.table-wrap { overflow-x: auto; margin: 1rem 0; border: 1px solid #2a303c; border-radius: 0.75rem; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 0.55rem 0.7rem; text-align: left; vertical-align: top; border-bottom: 1px solid #2a303c; }
+th { background: #141821; color: #9aa3b2; }
+tr:last-child td { border-bottom: 0; }
+hr { border: 0; border-top: 1px solid #2a303c; margin: 1.5rem 0; }
+.doc-image { color: #9aa3b2; font-style: italic; }
+@media (prefers-color-scheme: light) {
+  body { background: #f6f7f9; color: #1b1f27; }
+  a { color: #1d4ed8; }
+  h2 { border-bottom-color: #d8dde6; }
+  code, pre, th { background: #ffffff; }
+  code, pre, .table-wrap, th, td, hr { border-color: #d8dde6; }
+  th { color: #5b6472; }
+  blockquote { color: #4b5563; }
+}
+</style>
+  </head>
+  <body>
+    <main>
+      <nav><a href="/settings">← 返回设置</a> · <a href="/docs/README.html">文档首页</a></nav>
+      <h1 id="vaultpup">VaultPup</h1>
+<p><strong>简体中文</strong> | <a href="README.en.html">English</a></p>
+<p><span class="doc-image">[图片：VaultPup 动态横幅]</span></p>
+<blockquote><p>🐾 <strong>自托管 Telegram 归档工具 · Self-hosted Telegram archive</strong> 把消息转发给你的 bot，把记录留在自己的磁盘。</p></blockquote>
+<p>VaultPup 是单用户、自托管的 Telegram 归档工具：文字、图片、视频、语音、文档、贴纸与动态表情保存到本地， 在浏览器里以现代聊天工作台浏览、搜索和整理。<strong>单容器 · SQLite + 本地文件 · 无需外部数据库或 Redis。</strong></p>
+<h2 id="特性">✨ 特性</h2>
+<ul>
+<li>🐳 <strong>单镜像 / 纯 Bot</strong>：Bot API + 可选 Local Bot API；一个容器包含后端、前端与迁移。</li>
+<li>💬 <strong>聊天工作台</strong>：会话列表、消息流、信息抽屉、媒体灯箱/音频播放器、移动端导航与 PWA。</li>
+<li>🔎 <strong>归档与检索</strong>：FTS5 全文搜索、标签/文件夹/收藏/备注/提醒、回收站与撤销、JSON/HTML/ZIP 导出。</li>
+<li>🗂️ <strong>本地回复与会话</strong>：消息流内评论式回复、<code>/local</code> 本地会话、附件、内联编辑、只读分享与<strong>公开收集链接</strong>（<code>/c/{token}</code> 只写提交，支持密码/有效期/配额，访客可粘贴图片与文件）。</li>
+<li>🔐 <strong>访问与恢复</strong>：单管理员、白名单/审批/安全观察、审计日志、加密备份与恢复。</li>
+<li>🎨 <strong>外观同步</strong>：深浅主题、自托管字体、自定义壁纸图库与跨设备同步。</li>
+</ul>
+<h2 id="预览">📸 预览</h2>
+<blockquote><p>截图使用合成演示数据，不含真实账号、聊天、凭据或路径。</p></blockquote>
+<p>&lt;p align=&quot;center&quot;&gt; &lt;img src=&quot;docs/screenshots/chat.png&quot; alt=&quot;消息流&quot; width=&quot;49%&quot;&gt; &lt;img src=&quot;docs/screenshots/overview.png&quot; alt=&quot;概览&quot; width=&quot;49%&quot;&gt; &lt;/p&gt; &lt;p align=&quot;center&quot;&gt; &lt;img src=&quot;docs/screenshots/local.png&quot; alt=&quot;本地会话&quot; width=&quot;49%&quot;&gt; &lt;img src=&quot;docs/screenshots/search.png&quot; alt=&quot;搜索&quot; width=&quot;49%&quot;&gt; &lt;/p&gt; &lt;p align=&quot;center&quot;&gt; &lt;img src=&quot;docs/screenshots/collect.png&quot; alt=&quot;公开收集页&quot; width=&quot;49%&quot;&gt; &lt;img src=&quot;docs/screenshots/library-shares.png&quot; alt=&quot;分享与收集链接管理&quot; width=&quot;49%&quot;&gt; &lt;/p&gt;</p>
+<p>&lt;details&gt; &lt;summary&gt;更多截图：桌面详情 / 设置 / 安全 / 移动端 / 浅色模式&lt;/summary&gt;</p>
+<p>&lt;p align=&quot;center&quot;&gt; &lt;img src=&quot;docs/screenshots/inspector.png&quot; alt=&quot;消息详情&quot; width=&quot;49%&quot;&gt; &lt;img src=&quot;docs/screenshots/settings.png&quot; alt=&quot;设置&quot; width=&quot;49%&quot;&gt; &lt;/p&gt; &lt;p align=&quot;center&quot;&gt; &lt;img src=&quot;docs/screenshots/security.png&quot; alt=&quot;安全观察&quot; width=&quot;49%&quot;&gt; &lt;img src=&quot;docs/screenshots/account.png&quot; alt=&quot;账户资料&quot; width=&quot;49%&quot;&gt; &lt;/p&gt; &lt;p align=&quot;center&quot;&gt; &lt;img src=&quot;docs/screenshots/chat-detail.png&quot; alt=&quot;来源对话&quot; width=&quot;49%&quot;&gt; &lt;img src=&quot;docs/screenshots/context-menu.png&quot; alt=&quot;消息菜单&quot; width=&quot;49%&quot;&gt; &lt;/p&gt; &lt;p align=&quot;center&quot;&gt; &lt;img src=&quot;docs/screenshots/chat-light.png&quot; alt=&quot;浅色消息流&quot; width=&quot;49%&quot;&gt; &lt;img src=&quot;docs/screenshots/settings-light.png&quot; alt=&quot;浅色设置&quot; width=&quot;49%&quot;&gt; &lt;/p&gt; &lt;p align=&quot;center&quot;&gt; &lt;img src=&quot;docs/screenshots/mobile-overview.png&quot; alt=&quot;移动端概览&quot; width=&quot;22%&quot;&gt; &lt;img src=&quot;docs/screenshots/mobile-chat.png&quot; alt=&quot;移动端对话&quot; width=&quot;22%&quot;&gt; &lt;img src=&quot;docs/screenshots/mobile-nav.png&quot; alt=&quot;导航抽屉&quot; width=&quot;22%&quot;&gt; &lt;/p&gt;</p>
+<p>&lt;/details&gt;</p>
+<h2 id="一键部署">🚀 一键部署</h2>
+<h3 id="最小-compose">最小 Compose</h3>
+<pre><code class="language-yaml">services:
+  vaultpup:
+    image: ghcr.io/marod1m/vaultpup:latest
+    container_name: vaultpup
+    restart: unless-stopped
+    network_mode: bridge
+    stop_grace_period: 30s
+    ports:
+      - &quot;8080:8080&quot;
+    volumes:
+      - ./data:/data</code></pre>
+<p>保存为 <code>docker-compose.yml</code> 后执行：</p>
+<pre><code class="language-bash">docker compose up -d</code></pre>
+<h3 id="使用仓库-compose-群晖推荐">使用仓库 Compose（群晖推荐）</h3>
+<pre><code class="language-bash">docker compose -f docker-compose.nas.yml up -d</code></pre>
+<p>首次启动：</p>
+<ol>
+<li>读取安装令牌：<code>cat ./data/SETUP_TOKEN</code>（NAS 按实际数据目录调整）</li>
+<li>打开 <code>http://&lt;host&gt;:8080/setup</code> 完成向导</li>
+<li>在 Telegram 中把消息转发给你的 bot</li>
+</ol>
+<p>指定版本与数据目录：</p>
+<pre><code class="language-bash">VAULTPUP_IMAGE=ghcr.io/marod1m/vaultpup:0.1.3 \
+VAULTPUP_DATA_DIR_HOST=./data \
+docker compose -f docker-compose.nas.yml up -d</code></pre>
+<blockquote><p>群晖、反向代理、备份恢复与升级见 <a href="manual/quickstart.html">`manual/quickstart.md`</a> / <a href="manual/operations.html">`manual/operations.md`</a>。</p></blockquote>
+<h2 id="文档">📚 文档</h2>
+<p><a href="manual/user-guide.html">使用指南</a> · <a href="manual/quickstart.html">部署快速开始</a> · <a href="manual/operations.html">运维手册</a> · <a href="CHANGELOG.html">更新记录</a> · <a href="SECURITY.html">安全政策</a></p>
+<h2 id="许可证">📄 许可证</h2>
+<p><a href="/legal/LICENSE.html">MIT</a> © VaultPup contributors · 第三方组件与字体许可见 <a href="/legal/THIRD_PARTY_NOTICES.html">THIRD_PARTY_NOTICES.md</a> · 请只归档你有权保存的内容。</p>
+    </main>
+  </body>
+</html>

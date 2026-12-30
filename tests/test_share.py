@@ -457,4 +457,11 @@ def test_deleting_folder_or_local_message_revokes_shares():
     client = TestClient(app)
     assert client.delete(f"/api/local-messages/{message_id}").status_code == 200
     with session_scope() as db:
+        assert db.get(ShareLink, message_share["token"]) is not None
+    assert repo.resolve_share(message_share["token"]) is None
+    assert client.post(f"/api/local-messages/{message_id}/restore").status_code == 200
+    assert repo.resolve_share(message_share["token"]) is not None
+    assert client.delete(f"/api/local-messages/{message_id}").status_code == 200
+    assert client.delete(f"/api/local-messages/{message_id}/purge").status_code == 200
+    with session_scope() as db:
         assert db.get(ShareLink, message_share["token"]) is None

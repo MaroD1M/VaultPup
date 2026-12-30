@@ -61,6 +61,7 @@ def test_saved_search_keeps_advanced_filters():
             "tag_id": 2,
             "folder_id": 3,
             "has_media": True,
+            "scope": "local",
         },
     )
     assert created["filters"] == {
@@ -70,6 +71,7 @@ def test_saved_search_keeps_advanced_filters():
         "tag_id": 2,
         "folder_id": 3,
         "has_media": True,
+        "scope": "local",
     }
 
 

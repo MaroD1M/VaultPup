@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>第三方组件与字体声明 · VaultPup</title>
+    <style>
+      :root { color-scheme: light dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: #0c0e12;
+        color: #e6e9ef;
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+        line-height: 1.65;
+      }
+      main {
+        width: min(100% - 2rem, 56rem);
+        margin: 0 auto;
+        padding: 2.5rem 0 4rem;
+      }
+      nav { margin-bottom: 1.25rem; font-size: 0.875rem; }
+      a { color: #7aa7ff; text-decoration: underline; text-underline-offset: 2px; }
+      h1 { margin: 0 0 0.25rem; font-size: 1.5rem; }
+      h2 { margin: 1.75rem 0 0.75rem; font-size: 1.05rem; }
+      p, li { font-size: 0.9375rem; }
+      .meta { margin: 0 0 1rem; color: #9aa3b2; font-size: 0.875rem; }
+      .table-wrap { overflow-x: auto; border: 1px solid #2a303c; border-radius: 0.75rem; }
+      table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+      th, td { padding: 0.65rem 0.75rem; text-align: left; vertical-align: top; border-bottom: 1px solid #2a303c; }
+      th { color: #9aa3b2; font-weight: 600; background: #141821; }
+      tr:last-child td { border-bottom: 0; }
+      code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85em; }
+      @media (prefers-color-scheme: light) {
+        body { background: #f6f7f9; color: #1b1f27; }
+        .meta, th { color: #5b6472; }
+        .table-wrap { border-color: #d8dde6; }
+        th { background: #ffffff; }
+        th, td { border-bottom-color: #d8dde6; }
+        a { color: #1d4ed8; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <nav><a href="/settings">← 返回设置</a> · <a href="/legal/LICENSE.html">MIT 许可证全文</a></nav>
+      <h1>Third-Party Notices</h1>
+      <p class="meta">
+        VaultPup 自身代码和原创文档、图标、预览素材采用根目录 <a href="/legal/LICENSE.html">LICENSE</a> 中的 MIT 许可证。
+        本项目不复制下列上游项目的 GPL 代码；对它们的许可说明仅用于合规记录。
+      </p>
+
+      <h2>随镜像或前端分发的组件</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>组件</th>
+              <th>版本 / 来源</th>
+              <th>许可证</th>
+              <th>许可文本</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Inter Variable</td>
+              <td><code>@fontsource-variable/inter</code> 5.x；The Inter Project Authors</td>
+              <td>SIL Open Font License 1.1</td>
+              <td><a href="licenses/Inter-OFL-1.1.txt">licenses/Inter-OFL-1.1.txt</a></td>
+            </tr>
+            <tr>
+              <td>Noto Sans SC Variable</td>
+              <td><code>@fontsource-variable/noto-sans-sc</code> 5.x；Google Inc.</td>
+              <td>SIL Open Font License 1.1</td>
+              <td><a href="licenses/NotoSansSC-OFL-1.1.txt">licenses/NotoSansSC-OFL-1.1.txt</a></td>
+            </tr>
+            <tr>
+              <td>Telegram Bot API</td>
+              <td><code>tdlib/telegram-bot-api</code>，Dockerfile 固定提交 <code>5df614c91dab8662cfbb24a501ec89949fdcfebb</code></td>
+              <td>Boost Software License 1.0</td>
+              <td><a href="licenses/telegram-bot-api-LICENSE.txt">licenses/telegram-bot-api-LICENSE.txt</a></td>
+            </tr>
+            <tr>
+              <td>FFmpeg</td>
+              <td>Debian Bookworm <code>ffmpeg</code> 软件包</td>
+              <td>以镜像内 <code>/usr/share/doc/ffmpeg/copyright</code> 为准（含 LGPL/GPL 组件）</td>
+              <td>Debian 软件包随附</td>
+            </tr>
+            <tr>
+              <td>Python / npm 依赖</td>
+              <td>见 <code>requirements.lock</code>、<code>frontend/package-lock.json</code></td>
+              <td>各自上游许可证（MIT / BSD / Apache-2.0 等）</td>
+              <td>安装包内及上游仓库随附</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>仅借鉴设计、未复制代码的参考项目</h2>
+      <ul>
+        <li><code>GeiserX/Telegram-Archive</code>（GPLv3）</li>
+        <li><code>Ajaxy/telegram-tt</code>（GPLv3）</li>
+        <li><code>morethanwords/tweb</code>（GPLv3）</li>
+      </ul>
+
+      <h2>重新生成与核对</h2>
+      <ul>
+        <li>本文档随运行镜像复制到 <code>/app/THIRD_PARTY_NOTICES.md</code>，许可文本位于 <code>/app/licenses/</code>。</li>
+        <li>更新锁定依赖或镜像内组件后，应同步核对版本、许可证与许可文本。</li>
+        <li>本文档是项目内合规记录，不构成法律意见。</li>
+      </ul>
+    </main>
+  </body>
+</html>

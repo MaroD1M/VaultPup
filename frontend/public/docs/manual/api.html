@@ -1,0 +1,934 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>api · VaultPup</title>
+    <style>
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #0c0e12; color: #e6e9ef; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.7; }
+main { width: min(100% - 2rem, 60rem); margin: 0 auto; padding: 2.25rem 0 4rem; }
+nav { margin-bottom: 1.25rem; font-size: 0.875rem; }
+a { color: #7aa7ff; text-decoration: underline; text-underline-offset: 2px; }
+h1 { font-size: 1.6rem; margin: 0 0 1rem; }
+h2 { font-size: 1.25rem; margin: 2rem 0 0.75rem; border-bottom: 1px solid #2a303c; padding-bottom: 0.35rem; }
+h3 { font-size: 1.05rem; margin: 1.5rem 0 0.5rem; }
+p, li, td, th { font-size: 0.9375rem; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85em; background: #141821; border: 1px solid #2a303c; border-radius: 0.3rem; padding: 0.1rem 0.3rem; }
+pre { overflow-x: auto; padding: 1rem; border: 1px solid #2a303c; border-radius: 0.75rem; background: #141821; }
+pre code { background: none; border: 0; padding: 0; }
+blockquote { margin: 1rem 0; padding: 0.25rem 1rem; border-left: 3px solid #4b5563; color: #b6bfce; }
+.table-wrap { overflow-x: auto; margin: 1rem 0; border: 1px solid #2a303c; border-radius: 0.75rem; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 0.55rem 0.7rem; text-align: left; vertical-align: top; border-bottom: 1px solid #2a303c; }
+th { background: #141821; color: #9aa3b2; }
+tr:last-child td { border-bottom: 0; }
+hr { border: 0; border-top: 1px solid #2a303c; margin: 1.5rem 0; }
+.doc-image { color: #9aa3b2; font-style: italic; }
+@media (prefers-color-scheme: light) {
+  body { background: #f6f7f9; color: #1b1f27; }
+  a { color: #1d4ed8; }
+  h2 { border-bottom-color: #d8dde6; }
+  code, pre, th { background: #ffffff; }
+  code, pre, .table-wrap, th, td, hr { border-color: #d8dde6; }
+  th { color: #5b6472; }
+  blockquote { color: #4b5563; }
+}
+</style>
+  </head>
+  <body>
+    <main>
+      <nav><a href="/settings">← 返回设置</a> · <a href="/docs/README.html">文档首页</a></nav>
+      <h1 id="api-参考">API 参考</h1>
+<blockquote><p>状态说明：本文件只记录<strong>当前已实现</strong>的接口。未实现的设计端点统一列在 <a href="#计划接口未实现">「计划接口」</a> 一节，请勿按完成态使用。</p></blockquote>
+<ul>
+<li>基础路径：<code>/api</code>（媒体与 WebSocket 例外，见对应章节）</li>
+<li>鉴权：登录后基于 <code>HttpOnly</code> + <code>SameSite=Lax</code> Cookie 会话（<code>vaultpup_session</code>）。</li>
+<li><strong>CSRF（已实现）</strong>：登录/引导成功后服务端下发 Cookie <code>vaultpup_csrf</code>；所有写操作</li>
+</ul>
+<p>（<code>POST</code> / <code>PUT</code> / <code>PATCH</code> / <code>DELETE</code>）需携带请求头 <code>X-CSRF-Token: &lt;token&gt;</code>。 <code>GET</code> / <code>HEAD</code> 免校验；<code>/api/login</code>、<code>/api/setup/*</code> 与公开收集提交 <code>/api/public/collect/*</code> 豁免。</p>
+<ul>
+<li>响应：JSON；错误采用 FastAPI 默认格式 <code>{&quot;detail&quot;: &quot;...&quot;}</code>（不是 <code>{&quot;error&quot;: {...}}</code>）。</li>
+<li>时间：ISO8601 UTC。</li>
+<li>分页：消息列表支持 <code>limit</code> + <code>cursor</code> 并返回 <code>next_cursor</code>；搜索使用 <code>limit</code> + <code>offset</code> + <code>next_offset</code>。</li>
+</ul>
+<h2 id="1-健康">1. 健康</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>方法</th>
+<th>路径</th>
+<th>说明</th>
+</tr></thead><tbody>
+<tr>
+<td>GET</td>
+<td><code>/healthz</code></td>
+<td>存活检查；返回状态、DB、bot-api、worker 心跳与磁盘信息</td>
+</tr>
+</tbody></table></div>
+<pre><code class="language-json">{&quot;status&quot;:&quot;ok&quot;,&quot;db&quot;:true,&quot;bot_api&quot;:true,&quot;bot_api_mode&quot;:&quot;local&quot;,&quot;worker_last_seen&quot;:&quot;...&quot;,&quot;disk&quot;:{&quot;total&quot;:0,&quot;free&quot;:0}}</code></pre>
+<blockquote><p>DB 不可用时返回 HTTP 503。</p></blockquote>
+<h2 id="2-引导与认证">2. 引导与认证</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>方法</th>
+<th>路径</th>
+<th>说明</th>
+</tr></thead><tbody>
+<tr>
+<td>GET</td>
+<td><code>/api/setup/status</code></td>
+<td>是否已完成引导</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/setup/verify</code></td>
+<td>校验一次性令牌 <code>{&quot;token&quot;:&quot;...&quot;}</code></td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/setup/complete</code></td>
+<td>提交管理员 + 凭据 + 访问模式，完成引导</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/setup</code></td>
+<td>前端引导页（非 <code>/api</code>）</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/login</code></td>
+<td>登录 <code>{&quot;username&quot;,&quot;password&quot;}</code>，设置会话 Cookie</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/logout</code></td>
+<td>登出</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/me</code></td>
+<td>当前登录与公开资料 <code>{onboarded, id, username, display_name, avatar_url, avatar_version, is_admin, timezone, mask_all_media}</code></td>
+</tr>
+<tr>
+<td>PATCH</td>
+<td><code>/api/me/profile</code></td>
+<td>修改登录名/显示名（改登录名需 <code>current_password</code>），换发当前会话</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/me/password</code></td>
+<td>修改密码 <code>{current_password, new_password, confirm_password}</code>，其他设备会话失效</td>
+</tr>
+<tr>
+<td>GET/PUT/DELETE</td>
+<td><code>/api/me/avatar</code></td>
+<td>读取/上传（multipart <code>file</code>，≤5MB，JPEG/PNG/WebP）/移除头像</td>
+</tr>
+<tr>
+<td>GET/PUT</td>
+<td><code>/api/appearance</code></td>
+<td>读取/更新壁纸模式、自定义壁纸 URL、模糊/透明度/蒙层/填充、强调色、密度</td>
+</tr>
+<tr>
+<td>GET/PUT</td>
+<td><code>/api/appearance/wallpaper</code></td>
+<td>读取/上传当前自定义壁纸（≤1.5MB，JPEG/PNG/WebP/GIF，外部 URL/清除通过 PUT <code>/api/appearance</code>）</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/appearance/wallpapers</code></td>
+<td>已上传壁纸图库列表（含 active 标记）</td>
+</tr>
+<tr>
+<td>GET/DELETE</td>
+<td><code>/api/appearance/wallpapers/{id}</code></td>
+<td>读取/删除指定已上传壁纸</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/appearance/wallpapers/{id}/select</code></td>
+<td>选择已上传壁纸为当前自定义壁纸</td>
+</tr>
+</tbody></table></div>
+<h2 id="3-设置与访问控制">3. 设置与访问控制</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>方法</th>
+<th>路径</th>
+<th>说明</th>
+</tr></thead><tbody>
+<tr>
+<td>GET</td>
+<td><code>/api/settings</code></td>
+<td>读取设置（机密掩码）</td>
+</tr>
+<tr>
+<td>PUT</td>
+<td><code>/api/settings</code></td>
+<td>更新明文设置（常规/媒体/备份/<code>public_base_url</code>/<code>allow_official_fallback</code> 等白名单键）</td>
+</tr>
+<tr>
+<td>PUT</td>
+<td><code>/api/settings/secrets</code></td>
+<td>更新机密（加密入库，触发 bot-api 热重启）</td>
+</tr>
+<tr>
+<td>PUT</td>
+<td><code>/api/settings/proxy</code></td>
+<td>设置代理 <code>{&quot;url&quot;:&quot;socks5://...&quot;}</code>（加密、热重启；需 proxychains4）</td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td><code>/api/settings/proxy</code></td>
+<td>清除代理并热重启</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/settings/proxy/test</code></td>
+<td><code>{&quot;url&quot;:&quot;socks5://...&quot;}</code> 保存前测试代理→Telegram</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/settings/test</code></td>
+<td>连接测试（bot/api、bot-api、proxy/proxychains；实际 <code>getMe</code> 验证 Telegram）</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/settings/export</code></td>
+<td>导出非机密设置</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/settings/import</code></td>
+<td>导入非机密设置</td>
+</tr>
+</tbody></table></div>
+<p>新增明文设置：<code>source_download_concurrency</code>（单来源下载并发，1–16）、<code>security_retention_days</code>（安全观察保留天数，0=手动）。</p>
+<p><code>public_base_url</code> 为可选明文设置，仅接受 <code>http://</code> / <code>https://</code>，存储时去掉末尾斜杠；用于生成消息深链 <code>{public_base_url}/m/{id}</code>。未配置时前端可使用相对路径 <code>/m/{id}</code>，Bot 的 <code>/recent</code>、<code>/find</code> 不附加链接。 消息深链仍需登录，不是公开分享链接。</p>
+<h3 id="3-1-存储-备份-关于">3.1 存储 / 备份 / 关于</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>方法</th>
+<th>路径</th>
+<th>说明</th>
+</tr></thead><tbody>
+<tr>
+<td>GET</td>
+<td><code>/api/overview</code></td>
+<td>概览统计：今日/累计、存储、Bot、审批、任务、备份、最近消息、Top 来源</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/storage?sources_limit=</code></td>
+<td>数据/媒体/备份占用、磁盘、配额与各来源占用</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/about</code></td>
+<td>版本、许可证、Python/SQLite、DB 路径</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/backups</code></td>
+<td>备份归档列表（含加密标记与最近成功/失败状态）</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/storage/report?limit=</code></td>
+<td>重复媒体、孤儿 blob、未引用缩略图报告</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/storage/gc</code></td>
+<td><code>{dry_run,targets,confirm}</code> 扫描/清理无引用文件</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/backup/verify</code></td>
+<td><code>{name, passphrase?}</code> 校验备份</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/backup/preflight</code></td>
+<td><code>{name, passphrase?}</code> 恢复预检：完整性、冲突、磁盘、blockers</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/backup/restore/status</code></td>
+<td>恢复进度状态</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/backup</code></td>
+<td><code>{passphrase?}</code> 创建普通/加密备份</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/backup/restore</code></td>
+<td><code>{name, passphrase?}</code> 维护模式恢复；成功需重启容器</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/logs?source=&amp;lines=&amp;keyword=&amp;level=</code></td>
+<td>读取 uvicorn（<code>app</code> 别名）/bot-api/supervisord 最近日志，支持过滤</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/logs/download?source=&amp;lines=&amp;keyword=&amp;level=</code></td>
+<td>下载脱敏后的筛选日志</td>
+</tr>
+</tbody></table></div>
+<h3 id="3-2-访问控制">3.2 访问控制</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>方法</th>
+<th>路径</th>
+<th>说明</th>
+</tr></thead><tbody>
+<tr>
+<td>GET</td>
+<td><code>/api/access/mode</code> / <code>PUT</code></td>
+<td>访问模式 <code>personal/allowlist/open</code></td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/access/rules</code></td>
+<td>规则列表；含 <code>display_name/avatar_kind/avatar_id</code></td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/access/rules</code></td>
+<td>新增规则 <code>{&quot;kind&quot;,&quot;tg_id&quot;,&quot;action&quot;,&quot;scope&quot;,&quot;username&quot;,&quot;title&quot;}</code></td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/access/rules/from-message/{id}</code></td>
+<td>将该消息来源聊天加入允许名单</td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td><code>/api/access/rules/{id}</code></td>
+<td>删除规则</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/access/pending</code></td>
+<td>待审批列表</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/access/pending/{id}/approve</code></td>
+<td>允许（仅对之后的新消息生效；Bot 无法回溯历史）</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/access/pending/{id}/deny</code></td>
+<td>拒绝</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/access/audit?q=&amp;action=&amp;actor=&amp;category=&amp;since=&amp;until=&amp;limit=&amp;offset=</code></td>
+<td>审计日志筛选/分页（分类与日期范围）</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/access/audit/export?q=&amp;action=&amp;actor=</code></td>
+<td>审计日志 CSV 导出（最多 5000 行）</td>
+</tr>
+</tbody></table></div>
+<h3 id="3-2-1-安全观察">3.2.1 安全观察</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>方法</th>
+<th>路径</th>
+<th>说明</th>
+</tr></thead><tbody>
+<tr>
+<td>GET</td>
+<td><code>/api/security/events?status=&amp;event_type=&amp;q=&amp;days=&amp;limit=&amp;offset=</code></td>
+<td>最小元数据事件列表 + <code>summary</code></td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/security/summary</code></td>
+<td>来源/事件/风险汇总</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/security/events/export?...</code></td>
+<td>CSV 导出（最多 5000 行）</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/security/events/{id}/ignore</code></td>
+<td>标记忽略</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/security/events/{id}/allow</code></td>
+<td>加入允许名单并标记已拉白</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/security/events/{id}/deny</code></td>
+<td>加入拒绝名单并标记已拒绝</td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td><code>/api/security/events/{id}</code></td>
+<td>删除单条观察记录</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/security/events/clear?status=</code></td>
+<td>清空（默认全部，<code>status=observed</code> 仅观察中）</td>
+</tr>
+</tbody></table></div>
+<blockquote><p>事件只保存来源、事件类型、命令名、媒体数量/大小、正文长度与哈希、风险标记；不保存正文/媒体/实体/原始 JSON。</p></blockquote>
+<h3 id="3-3-保存搜索">3.3 保存搜索</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>方法</th>
+<th>路径</th>
+<th>说明</th>
+</tr></thead><tbody>
+<tr>
+<td>GET</td>
+<td><code>/api/saved-searches</code></td>
+<td>列表</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/saved-searches</code></td>
+<td><code>{name,query,filters:{type?,chat_id?}}</code></td>
+</tr>
+<tr>
+<td>PATCH</td>
+<td><code>/api/saved-searches/{id}</code></td>
+<td>更新名称/查询/过滤</td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td><code>/api/saved-searches/{id}</code></td>
+<td>删除</td>
+</tr>
+</tbody></table></div>
+<h2 id="4-消息-列表">4. 消息（列表）</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>方法</th>
+<th>路径</th>
+<th>说明</th>
+</tr></thead><tbody>
+<tr>
+<td>GET</td>
+<td><code>/api/messages?limit=&amp;cursor=&amp;chat_id=&amp;type=&amp;thread_id=</code></td>
+<td>消息列表（按 id 倒序；返回 <code>items</code> 与 <code>next_cursor</code>）</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/chats?limit=</code></td>
+<td>来源聊天聚合（<code>tg_chat_id/title/message_count/last_date</code>）</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>列表支持 <code>limit</code>、<code>cursor</code>、<code>chat_id</code>、<code>type</code>（<code>content_type</code>）、<code>thread_id</code>；返回 <code>{&quot;items&quot;: [...], &quot;next_cursor&quot;: ...}</code>。</li>
+<li>单条详情、收藏、标签、备注、文件夹与搜索见 4.1；本地删除见上方端点。</li>
+</ul>
+<p>消息对象（实际字段）：</p>
+<pre><code class="language-json">{
+  &quot;id&quot;: 1024,
+  &quot;tg_chat_id&quot;: -1001234567890,
+  &quot;content_type&quot;: &quot;photo&quot;,
+  &quot;text&quot;: null,
+  &quot;caption&quot;: &quot;示例&quot;,
+  &quot;entities&quot;: [],
+  &quot;caption_entities&quot;: [],
+  &quot;media_group_id&quot;: null,
+  &quot;reply_to_message_id&quot;: null,
+  &quot;quote_text&quot;: null,
+  &quot;message_thread_id&quot;: null,
+  &quot;is_topic_message&quot;: false,
+  &quot;date&quot;: &quot;2026-12-10T08:00:00+00:00&quot;,
+  &quot;sender_name&quot;: &quot;Alice&quot;,
+  &quot;forward_kind&quot;: &quot;channel&quot;,
+  &quot;forward_name&quot;: &quot;Tech News&quot;,
+  &quot;message_link&quot;: &quot;https://t.me/technews/88&quot;,
+  &quot;media&quot;: [
+    {
+      &quot;id&quot;: 7,
+      &quot;kind&quot;: &quot;photo&quot;,
+      &quot;status&quot;: &quot;ready&quot;,
+      &quot;has_spoiler&quot;: true,
+      &quot;width&quot;: 1280,
+      &quot;height&quot;: 960,
+      &quot;duration&quot;: null,
+      &quot;mime&quot;: &quot;image/jpeg&quot;,
+      &quot;has_thumb&quot;: true,
+      &quot;url&quot;: &quot;/media/7&quot;,
+      &quot;thumb_url&quot;: &quot;/media/7?thumb=1&quot;
+    }
+  ]
+}</code></pre>
+<h3 id="4-1-搜索与整理">4.1 搜索与整理</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>方法</th>
+<th>路径</th>
+<th>说明</th>
+</tr></thead><tbody>
+<tr>
+<td>GET</td>
+<td><code>/api/search?q=&amp;limit=&amp;offset=&amp;scope=&amp;type=&amp;chat_id=&amp;date_from=&amp;date_to=&amp;sender=&amp;tag_id=&amp;folder_id=&amp;has_media=</code></td>
+<td>全文搜索 + 分页/过滤；`scope=all</td>
+<td>source</td>
+<td>local<code>（默认 </code>all<code>）控制是否合并本地会话消息；</code>q<code> 支持 </code>from:/type:/has:/before:/after:/tag:/folder:/chat:<code> 与引号；本地结果带 </code>kind=local_message<code> 与 </code>thread_id<code>/</code>thread_title<code>；返回 </code>next_offset<code> 与 </code>warnings`</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/messages/{id}</code></td>
+<td>消息详情 + <code>tags</code> / <code>is_favorite</code> / <code>note</code> / 本地编辑标记</td>
+</tr>
+<tr>
+<td>PATCH</td>
+<td><code>/api/messages/{id}/content</code></td>
+<td><code>{text?, caption?}</code> 本地编辑正文/说明（保留原文与 revision）</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/messages/{id}/revert</code></td>
+<td>恢复本地编辑前的原文</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/messages/lookup?chat_id=&amp;tg_id=</code></td>
+<td>按 Telegram 消息定位本地 id（回复跳转）</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/messages/{id}/revisions</code></td>
+<td>编辑历史</td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td><code>/api/messages/{id}</code></td>
+<td>移入回收站（软删除）</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/messages/{id}/restore</code></td>
+<td>从回收站恢复</td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td><code>/api/messages/{id}/purge</code></td>
+<td>永久删除并清理媒体/分享</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/trash?limit=&amp;offset=&amp;q=</code></td>
+<td>来源消息回收站列表（分页/关键词）</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/messages/bulk/favorite</code></td>
+<td><code>{ids,favorite}</code> 批量收藏/取消</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/messages/bulk/tags</code></td>
+<td><code>{ids,tag}</code> 批量加标签</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/messages/bulk/folders</code></td>
+<td><code>{ids,folder_id}</code> 批量加入文件夹</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/messages/bulk/delete</code></td>
+<td><code>{ids}</code> 批量移入回收站</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/messages/bulk/export</code></td>
+<td>`{ids,format:json</td>
+<td>html</td>
+<td>package}` 下载选中导出</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/messages/{id}/tags</code></td>
+<td>覆盖式设置标签 <code>{&quot;tags&quot;:[&quot;科技&quot;,&quot;idea&quot;]}</code></td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/messages/{id}/favorite</code></td>
+<td>切换收藏，返回 <code>{message_id,is_favorite}</code></td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/favorites</code></td>
+<td>收藏消息列表</td>
+</tr>
+<tr>
+<td>PUT</td>
+<td><code>/api/messages/{id}/note</code></td>
+<td>设置备注 <code>{&quot;body&quot;:&quot;...&quot;}</code>；空 body 删除备注</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/tags</code> / <code>POST</code></td>
+<td>标签列表 / 创建 <code>{&quot;name&quot;,&quot;color?&quot;}</code></td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/tags/{id}/messages?limit=</code></td>
+<td>某标签下的消息</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/folders</code> / <code>POST</code></td>
+<td>文件夹列表 / 创建 <code>{&quot;name&quot;,&quot;parent_id?&quot;}</code></td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/folders/{id}/messages</code></td>
+<td>加入文件夹 <code>{&quot;message_ids&quot;:[1,2]}</code></td>
+</tr>
+<tr>
+<td>PATCH</td>
+<td><code>/api/folders/{id}</code></td>
+<td>重命名/移动 <code>{&quot;name&quot;,&quot;parent_id&quot;}</code>（防环）</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/folders/{id}/messages?limit=</code></td>
+<td>某文件夹下的消息</td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td><code>/api/folders/{id}</code></td>
+<td>删除文件夹（子文件夹 parent 置空）</td>
+</tr>
+</tbody></table></div>
+<blockquote><p>显式查询参数优先于 <code>q</code> 中的操作符。无法识别的操作符/值会保留为普通关键词，并在响应的 <code>warnings</code> 中返回。 前端已提供 <code>/library</code>（收藏/标签/文件夹/提醒）与消息详情模态；搜索页、聊天内搜索与列表均可打开详情。 消息详情页同时支持 <code>/message/{id}</code> 与深链 <code>/m/{id}</code>，两者都受登录保护。 列表 <code>items</code> 为普通 message 字段；<code>tags/is_favorite/note</code> 仅由 <code>GET /api/messages/{id}</code> 返回。</p></blockquote>
+<h3 id="4-2-提醒与分享">4.2 提醒与分享</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>方法</th>
+<th>路径</th>
+<th>说明</th>
+</tr></thead><tbody>
+<tr>
+<td>POST</td>
+<td><code>/api/messages/{id}/reminder</code></td>
+<td>设置提醒 <code>{&quot;remind_at&quot;:&quot;ISO8601&quot;}</code></td>
+</tr>
+<tr>
+<td>GET</td>
+<td>`/api/reminders?status=pending</td>
+<td>sent</td>
+<td>all&amp;limit=`</td>
+<td>提醒列表（含消息摘要）</td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td><code>/api/reminders/{id}</code></td>
+<td>删除提醒</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/share</code></td>
+<td>创建分享 `{&quot;scope_type&quot;:&quot;message</td>
+<td>folder&quot;,&quot;scope_id&quot;:1,&quot;expires_in&quot;:3600}`</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/share</code></td>
+<td>分享列表（含状态、来源预览、来源可用性与汇总 <code>summary</code>）</td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td><code>/api/share/{token}</code></td>
+<td>撤销分享</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/public/share/{token}</code></td>
+<td><strong>公开只读</strong>：scope + messages（无效/过期/撤销→404）</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/public/share/{token}/media/{media_id}?thumb=</code></td>
+<td><strong>公开只读</strong>媒体；校验 token 与 scope</td>
+</tr>
+</tbody></table></div>
+<blockquote><p>提醒到期由 runtime 每 30s 检查，通过 bot 通知 <code>admin_tg_id</code>；无管理员/ bot 时保持 pending。 <code>/s/{token}</code> 公开只读前端页已实现；分享创建/撤销在消息详情与文件夹 Library 中。 <code>notify_admin_on_ingest</code> 默认 false；开启后新归档消息会 bot 私聊通知 <code>admin_tg_id</code>。</p></blockquote>
+<h3 id="4-3-本地回复与本地会话">4.3 本地回复与本地会话</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>方法</th>
+<th>路径</th>
+<th>说明</th>
+</tr></thead><tbody>
+<tr>
+<td>GET/POST</td>
+<td><code>/api/messages/{id}/local-replies</code></td>
+<td>列出/创建 JSON 本地回复（multipart 上传为 <code>/local-replies/upload</code>）</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/local-replies?message_ids=1,2</code></td>
+<td>批量读取消息的本地回复（含作者显示名/头像）</td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td><code>/api/local-replies/{id}</code></td>
+<td>本地回复移入回收站（软删除）</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/local-replies/{id}/restore</code></td>
+<td>从回收站恢复本地回复</td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td><code>/api/local-replies/{id}/purge</code></td>
+<td>永久删除本地回复并清理附件</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/local-attachments/{id}</code></td>
+<td>读取本地回复附件（<code>?thumb=1</code> 缩略图）</td>
+</tr>
+<tr>
+<td>GET/POST</td>
+<td><code>/api/local-threads</code></td>
+<td>列出/创建本地会话</td>
+</tr>
+<tr>
+<td>PATCH/DELETE</td>
+<td><code>/api/local-threads/{id}</code></td>
+<td>重命名/本地会话移入回收站（软删除）</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/local-threads/{id}/restore</code></td>
+<td>从回收站恢复本地会话</td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td><code>/api/local-threads/{id}/purge</code></td>
+<td>永久删除本地会话并清理消息/附件/链接</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/local-threads/{id}/messages?q=</code></td>
+<td>本地会话消息列表/搜索</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/local-threads/{id}/messages/upload</code></td>
+<td>multipart 创建消息（文本 + 文件 + 可选 <code>reply_to_id</code>）</td>
+</tr>
+<tr>
+<td>PATCH/DELETE</td>
+<td><code>/api/local-messages/{id}</code></td>
+<td>编辑/本地消息移入回收站（软删除）</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/local-messages/{id}/restore</code></td>
+<td>从回收站恢复本地消息</td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td><code>/api/local-messages/{id}/purge</code></td>
+<td>永久删除本地消息并清理附件/分享链接</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/local-messages/{id}/attachments</code></td>
+<td>为已有本地消息追加附件</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/local-thread-attachments/{id}</code></td>
+<td>读取本地会话附件（<code>?thumb=1</code>）</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/local-search?q=</code></td>
+<td>全局搜索本地会话消息</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/trash/local?limit=&amp;offset=&amp;kind=&amp;q=</code></td>
+<td>本地回收站列表（本地会话/消息/回复，支持类型筛选与搜索）</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/share</code></td>
+<td><code>scope_type</code> 支持 <code>message</code>、<code>folder</code>、<code>local_message</code>；公开页媒体统一走 <code>/api/public/share/{token}/media/{media_id}</code></td>
+</tr>
+<tr>
+<td>POST / GET</td>
+<td><code>/api/collections</code></td>
+<td>创建/列出本地会话收集链接（<code>GET</code> 支持 <code>thread_id</code> 过滤）；同一会话同时仅允许一个未过期链接；创建字段：<code>thread_id</code>、可选 <code>title/hint/expires_in/password/max_submissions/max_total_mb/allow_nickname</code></td>
+</tr>
+<tr>
+<td>PATCH / DELETE</td>
+<td><code>/api/collections/{token}</code></td>
+<td>暂停/恢复（<code>{&quot;enabled&quot;:bool}</code>）或撤销收集链接；撤销不删除已收集内容</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/collections/bulk-delete</code></td>
+<td>批量删除收集链接（<code>{&quot;tokens&quot;:[...]}</code>，最多 200）</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/public/collect/{token}</code></td>
+<td><strong>公开收集元数据</strong>：标题/说明/限制与 <code>remaining_submissions</code>/<code>remaining_bytes</code>；密码错误 401，无效/暂停/过期 404，达到上限 410</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/public/collect/{token}</code></td>
+<td><strong>公开匿名提交</strong> multipart（<code>text</code>、<code>nickname</code>、<code>files</code>；需密码时带 <code>X-Collect-Password</code>）；只写不读，成功仅返回 <code>{&quot;ok&quot;:true,&quot;created_at&quot;:...}</code>，不返回已有内容、消息 ID 或媒体地址</td>
+</tr>
+</tbody></table></div>
+<h2 id="5-媒体">5. 媒体</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>方法</th>
+<th>路径</th>
+<th>说明</th>
+</tr></thead><tbody>
+<tr>
+<td>GET</td>
+<td><code>/media/{id}</code></td>
+<td>原始媒体（鉴权；保留原始文件名/扩展名的 Content-Disposition）</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/media/{id}?thumb=1</code></td>
+<td>缩略图（存在时返回，否则回退原件）</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/media/{id}/status</code></td>
+<td>媒体状态、错误、<code>stage</code>（queued/retry_waiting/download/transcode/ready/failed/stopped）、<code>queue_position</code>、<code>job_status</code>、<code>attempts/max_attempts</code>、<code>next_retry_at</code>、<code>retryable</code></td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/media/{id}/retry?force=</code></td>
+<td>重新入队；<code>force=true</code> 立即重试排队/等待退避的任务（running 仍返回 409）</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/media/{id}/stop</code></td>
+<td>停止排队或后续自动重试，任务进入 <code>cancelled</code></td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td><code>/api/media/{id}</code></td>
+<td>移除未就绪媒体占位（保留消息文本与其他媒体）</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/custom-emoji/{id}</code></td>
+<td>自定义表情渲染图（鉴权；WebP/原件，长缓存）</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/avatars/{kind}/{tg_id}</code></td>
+<td>缓存头像（chat/user；WebP 缩略图优先）</td>
+</tr>
+</tbody></table></div>
+<blockquote><p>贴纸导出支持 <code>?format=gif</code>（<code>/api/messages/{id}/stickers?format=gif</code> 等导出入口；见路由实现与测试）。</p></blockquote>
+<h2 id="6-任务队列">6. 任务队列</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>方法</th>
+<th>路径</th>
+<th>说明</th>
+</tr></thead><tbody>
+<tr>
+<td>GET</td>
+<td><code>/api/jobs?status=&amp;type=&amp;limit=&amp;offset=&amp;failed_first=</code></td>
+<td>任务分页列表 + 状态/类型统计（含 P50/P95）；<code>duration_ms</code> 不含排队；pending 含 <code>queue_position</code></td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/jobs/{id}/retry</code></td>
+<td>重试单个失败/已停止任务（running 返回 404）</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/jobs/{id}/stop</code></td>
+<td>停止排队任务或停止后续重试</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/jobs/retry</code></td>
+<td><code>{ids?, status?}</code> 批量重试失败任务</td>
+</tr>
+</tbody></table></div>
+<h2 id="7-实时">7. 实时</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>方法</th>
+<th>路径</th>
+<th>说明</th>
+</tr></thead><tbody>
+<tr>
+<td>WS</td>
+<td><code>/ws</code></td>
+<td>登录后连接；推送 <code>{&quot;type&quot;:&quot;message&quot;,&quot;item&quot;:{...}}</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="8-归档入口-仅-bot">8. 归档入口（仅 Bot）</h2>
+<blockquote><p>归档来源仅为用户<strong>转发/直发</strong>给 bot 的消息，由 bot 进程自动入库；<strong>没有</strong> <code>t.me</code> 链接或历史抓取 API。 <code>api_id/api_hash</code> 仅用于自建 Local Bot API Server，不代表用户账号。</p></blockquote>
+<h2 id="9-错误格式与状态码">9. 错误格式与状态码</h2>
+<p>FastAPI 默认返回：</p>
+<pre><code class="language-json">{&quot;detail&quot;: &quot;未登录或会话已过期&quot;}</code></pre>
+<div class="table-wrap"><table><thead><tr>
+<th>HTTP</th>
+<th>场景</th>
+</tr></thead><tbody>
+<tr>
+<td>400</td>
+<td>参数/校验失败（如用户名过短、密码过短、访问模式非法）</td>
+</tr>
+<tr>
+<td>401</td>
+<td>未登录 / 会话过期 / 用户名或密码错误</td>
+</tr>
+<tr>
+<td>403</td>
+<td>尚未完成引导 / 安装令牌无效 / CSRF 校验失败</td>
+</tr>
+<tr>
+<td>404</td>
+<td>资源不存在（消息、媒体、任务、规则、待审批项）</td>
+</tr>
+<tr>
+<td>409</td>
+<td>未完成引导时尝试登录</td>
+</tr>
+<tr>
+<td>410</td>
+<td>收集链接已达到提交次数或容量上限</td>
+</tr>
+<tr>
+<td>500</td>
+<td>bot-api 重启失败等内部错误</td>
+</tr>
+</tbody></table></div>
+<h2 id="10-计划接口-未实现">10. 计划接口（未实现）</h2>
+<p>以下端点<strong>当前不存在</strong>，仅作为后续设计目标，请勿在调用方依赖：</p>
+<ul>
+<li><code>/api/export</code>、<code>/api/export/{job_id}/download</code>（当前仅 CLI 导出）</li>
+<li><code>/api/sync/state</code></li>
+</ul>
+<h2 id="11-脚本示例">11. 脚本示例</h2>
+<pre><code class="language-bash"># 登录后获取 cookie（示例）
+curl -c cj -b cj -X POST http://127.0.0.1:8080/api/login \
+  -d &#x27;username=admin&amp;password=***&#x27;
+
+# 读取消息与任务（GET 免 CSRF）
+curl -b cj http://127.0.0.1:8080/api/messages
+curl -b cj http://127.0.0.1:8080/api/jobs</code></pre>
+<blockquote><p>写操作示例需先从 <code>vaultpup_csrf</code> Cookie 读取 token，并加请求头 <code>X-CSRF-Token: &lt;token&gt;</code>。</p></blockquote>
+    </main>
+  </body>
+</html>

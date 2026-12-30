@@ -553,7 +553,10 @@ def _local_export(
                 db.scalars(
                     select(LocalReply)
                     .options(selectinload(LocalReply.attachments))
-                    .where(LocalReply.message_id.in_(identities))
+                    .where(
+                        LocalReply.message_id.in_(identities),
+                        LocalReply.is_deleted.is_(False),
+                    )
                     .order_by(LocalReply.id.asc())
                 )
             )
@@ -583,7 +586,9 @@ def _local_export(
         if include_threads:
             threads = list(
                 db.scalars(
-                    select(LocalThread).order_by(LocalThread.id.asc())
+                    select(LocalThread)
+                    .where(LocalThread.is_deleted.is_(False))
+                    .order_by(LocalThread.id.asc())
                 )
             )
             for thread in threads:
@@ -591,7 +596,10 @@ def _local_export(
                     db.scalars(
                         select(LocalThreadMessage)
                         .options(selectinload(LocalThreadMessage.attachments))
-                        .where(LocalThreadMessage.thread_id == thread.id)
+                        .where(
+                            LocalThreadMessage.thread_id == thread.id,
+                            LocalThreadMessage.is_deleted.is_(False),
+                        )
                         .order_by(LocalThreadMessage.id.asc())
                     )
                 )

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { api, type Folder, type SourceChat, type Tag } from "../lib/api";
 import { contentTypeLabel, useI18n } from "../lib/i18n";
 import { loadSourceChats } from "../lib/chats";
@@ -39,6 +40,34 @@ interface Msg {
   caption_entities?: MsgEntity[];
 }
 
+interface LocalSearchAttachment {
+  id: number;
+  file_name: string | null;
+  mime: string | null;
+  size_bytes: number | null;
+  url: string;
+  thumb_url: string | null;
+}
+
+interface LocalSearchMsg {
+  kind: "local_message";
+  id: number;
+  thread_id: number;
+  thread_title: string;
+  origin: "local" | "collection";
+  author: string | null;
+  author_display_name: string | null;
+  text: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+  date: string | null;
+  attachment_count: number;
+  attachments: LocalSearchAttachment[];
+}
+
+type SearchItem = (Msg & { kind?: "message" }) | LocalSearchMsg;
+type SearchScope = "all" | "source" | "local";
+
 interface HighlightPart {
   text: string;
   match: boolean;
@@ -56,10 +85,13 @@ interface SyntaxToken {
 }
 
 const { t } = useI18n();
+const route = useRoute();
+const router = useRouter();
 const selection = useSelectionStore();
 const q = ref("");
+const scope = ref<SearchScope>("all");
 const typeFilter = ref("all");
-const items = ref<Msg[]>([]);
+const items = ref<SearchItem[]>([]);
 const loading = ref(false);
 const loadingMore = ref(false);
 const failed = ref(false);
@@ -88,6 +120,7 @@ const hasMedia = ref<"" | "yes" | "no">("");
 const { searches, isLoading: savedLoading, create: createSaved, update: updateSaved, remove: removeSaved } =
   useSavedSearches();
 
+
 const typeOptions = [
   "all",
   "text",
@@ -100,9 +133,78 @@ const typeOptions = [
   "sticker",
   "video_note",
 ];
+const localTypeOptions = ["all", "text", "photo", "video", "document", "audio", "voice"];
+const scopeOptions: { value: SearchScope; label: string }[] = [
+  { value: "all", label: "search.scopeAll" },
+  { value: "source", label: "search.scopeSource" },
+  { value: "local", label: "search.scopeLocal" },
+];
+const availableTypeOptions = computed(() =>
+  scope.value === "local" ? localTypeOptions : typeOptions,
+);
+
+function queryString(value: unknown): string {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return typeof raw === "string" ? raw : "";
+}
+
+function queryInt(value: unknown): number | null {
+  const raw = queryString(value);
+  if (!raw) return null;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+function applyRouteQuery(): void {
+  const rawScope = queryString(route.query.scope);
+  scope.value =
+    rawScope === "source" || rawScope === "local" || rawScope === "all"
+      ? rawScope
+      : "all";
+  const rawType = queryString(route.query.type);
+  typeFilter.value = typeOptions.includes(rawType) ? rawType : "all";
+  q.value = queryString(route.query.q);
+  chatFilter.value = queryInt(route.query.chat_id);
+  dateFrom.value = queryString(route.query.date_from);
+  dateTo.value = queryString(route.query.date_to);
+  sender.value = queryString(route.query.sender);
+  tagId.value = queryInt(route.query.tag_id);
+  folderId.value = queryInt(route.query.folder_id);
+  const rawMedia = queryString(route.query.has_media);
+  hasMedia.value = rawMedia === "yes" || rawMedia === "no" ? rawMedia : "";
+}
+applyRouteQuery();
+
+function onScopeKeydown(event: KeyboardEvent, index: number) {
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  event.preventDefault();
+  let next = index;
+  if (event.key === "ArrowRight") next = (index + 1) % scopeOptions.length;
+  if (event.key === "ArrowLeft") {
+    next = (index - 1 + scopeOptions.length) % scopeOptions.length;
+  }
+  if (event.key === "Home") next = 0;
+  if (event.key === "End") next = scopeOptions.length - 1;
+  scope.value = scopeOptions[next].value;
+  const parent = (event.currentTarget as HTMLElement | null)?.parentElement;
+  parent?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
+}
+
+function isLocalItem(item: SearchItem): item is LocalSearchMsg {
+  return item.kind === "local_message";
+}
+
+function itemKey(item: SearchItem): string {
+  return isLocalItem(item) ? `local:${item.id}` : `message:${item.id}`;
+}
+
+function sourceItems(): Msg[] {
+  return items.value.filter((item): item is Msg & { kind?: "message" } => !isLocalItem(item));
+}
 
 function buildSearchScope(query: string) {
   const key = JSON.stringify([
+    scope.value,
     query,
     typeFilter.value,
     chatFilter.value,
@@ -114,17 +216,24 @@ function buildSearchScope(query: string) {
     hasMedia.value,
   ]);
   const labelParts = [
+    t(
+      scope.value === "local"
+        ? "search.scopeLocal"
+        : scope.value === "source"
+          ? "search.scopeSource"
+          : "search.scopeAll",
+    ),
     query ? t("selection.sourceSearch", { query }) : t("selection.sourceSearchAll"),
   ];
-  if (chatFilter.value != null) {
+  if (chatFilter.value != null && scope.value !== "local") {
     const chat = chatOptions.value.find((item) => item.tg_chat_id === chatFilter.value);
     labelParts.push(chat?.title || t("chat.sourceTitle", { id: chatFilter.value }));
   }
-  if (tagId.value != null) {
+  if (tagId.value != null && scope.value !== "local") {
     const tag = tags.value.find((item) => item.id === tagId.value);
     if (tag) labelParts.push(tag.name);
   }
-  if (folderId.value != null) {
+  if (folderId.value != null && scope.value !== "local") {
     const folder = folders.value.find((item) => item.id === folderId.value);
     if (folder) labelParts.push(folder.name);
   }
@@ -244,7 +353,7 @@ const activeFilters = computed(() => {
       clear: () => (typeFilter.value = "all"),
     });
   }
-  if (chatFilter.value != null) {
+  if (chatFilter.value != null && scope.value !== "local") {
     const chat = chatOptions.value.find((item) => item.tg_chat_id === chatFilter.value);
     items.push({
       key: "chat",
@@ -269,11 +378,11 @@ const activeFilters = computed(() => {
   if (sender.value.trim()) {
     items.push({
       key: "sender",
-      label: `${t("search.sender")}: ${sender.value.trim()}`,
+      label: `${t(scope.value === "local" ? "search.author" : "search.sender")}: ${sender.value.trim()}`,
       clear: () => (sender.value = ""),
     });
   }
-  if (tagId.value != null) {
+  if (tagId.value != null && scope.value !== "local") {
     const tag = tags.value.find((item) => item.id === tagId.value);
     items.push({
       key: "tag",
@@ -281,7 +390,7 @@ const activeFilters = computed(() => {
       clear: () => (tagId.value = null),
     });
   }
-  if (folderId.value != null) {
+  if (folderId.value != null && scope.value !== "local") {
     const folder = folders.value.find((item) => item.id === folderId.value);
     items.push({
       key: "folder",
@@ -342,9 +451,21 @@ function openDetail(id: number) {
   detailId.value = id;
 }
 
-function onRowClick(event: MouseEvent, id: number) {
+function openLocalMessage(item: LocalSearchMsg) {
+  void router.push({
+    path: "/local",
+    query: { thread: String(item.thread_id), message: String(item.id) },
+  });
+}
+
+function openRow(item: SearchItem) {
+  if (isLocalItem(item)) openLocalMessage(item);
+  else openDetail(item.id);
+}
+
+function onRowClick(event: MouseEvent, item: SearchItem) {
   if ((event.target as HTMLElement | null)?.closest("a")) return;
-  openDetail(id);
+  openRow(item);
 }
 
 function onDetailChanged() {
@@ -393,6 +514,7 @@ async function run(query: string, seq: number, append: boolean) {
     const data = await api.search(query, {
       limit: 20,
       offset,
+      scope: scope.value,
       type: typeFilter.value === "all" ? undefined : typeFilter.value,
       chatId: chatFilter.value ?? undefined,
       dateFrom: dateFrom.value || undefined,
@@ -431,6 +553,11 @@ async function run(query: string, seq: number, append: boolean) {
 
 function applySavedSearch(saved: { query: string; filters: Record<string, unknown> }) {
   const filters = saved.filters || {};
+  const savedScope = filters.scope;
+  scope.value =
+    savedScope === "source" || savedScope === "local" || savedScope === "all"
+      ? savedScope
+      : "all";
   typeFilter.value = typeof filters.type === "string" ? filters.type : "all";
   chatFilter.value = typeof filters.chat_id === "number" ? filters.chat_id : null;
   dateFrom.value = typeof filters.date_from === "string" ? filters.date_from : "";
@@ -461,6 +588,7 @@ async function saveCurrentSearch(name: string) {
   saveBusy.value = true;
   saveError.value = "";
   const filters = {
+    scope: scope.value,
     type: typeFilter.value === "all" ? undefined : typeFilter.value,
     chat_id: chatFilter.value ?? undefined,
     date_from: dateFrom.value || undefined,
@@ -510,6 +638,7 @@ function retrySearch() {
 }
 
 function toggleBulk() {
+  if (scope.value === "local") return;
   if (selection.active) selection.stop();
   else selection.start();
 }
@@ -522,7 +651,52 @@ function loadMore() {
   void run(activeQuery.value, ++requestSeq, true);
 }
 
+function buildRouteQuery(): Record<string, string> {
+  const query: Record<string, string> = {};
+  const keyword = q.value.trim();
+  if (keyword) query.q = keyword;
+  if (scope.value !== "all") query.scope = scope.value;
+  if (typeFilter.value !== "all") query.type = typeFilter.value;
+  if (chatFilter.value != null && scope.value !== "local") query.chat_id = String(chatFilter.value);
+  if (dateFrom.value) query.date_from = dateFrom.value;
+  if (dateTo.value) query.date_to = dateTo.value;
+  if (sender.value.trim()) query.sender = sender.value.trim();
+  if (tagId.value != null && scope.value !== "local") query.tag_id = String(tagId.value);
+  if (folderId.value != null && scope.value !== "local") query.folder_id = String(folderId.value);
+  if (hasMedia.value) query.has_media = hasMedia.value;
+  return query;
+}
+
+function normalizedQueryKey(query: Record<string, unknown>): string {
+  const params = new URLSearchParams();
+  for (const key of Object.keys(query).sort()) {
+    const value = query[key];
+    const raw = Array.isArray(value) ? value[0] : value;
+    if (typeof raw === "string" && raw !== "") params.set(key, raw);
+  }
+  return params.toString();
+}
+
+watch(
+  [q, scope, typeFilter, chatFilter, dateFrom, dateTo, sender, tagId, folderId, hasMedia],
+  () => {
+    const next = buildRouteQuery();
+    if (normalizedQueryKey(next) === normalizedQueryKey(route.query)) return;
+    void router.replace({ query: next });
+  },
+  { flush: "post" },
+);
+
 watch(q, schedule);
+watch(scope, (value) => {
+  if (value === "local") {
+    selection.stop();
+    if (["animation", "sticker", "video_note"].includes(typeFilter.value)) {
+      typeFilter.value = "all";
+    }
+  }
+  schedule(q.value);
+});
 watch(typeFilter, () => schedule(q.value));
 watch(chatFilter, () => schedule(q.value));
 watch([dateFrom, dateTo, sender, tagId, folderId, hasMedia], () => schedule(q.value));
@@ -540,6 +714,7 @@ onMounted(async () => {
     tags.value = [];
     folders.value = [];
   }
+  if (q.value.trim()) schedule(q.value);
 });
 onBeforeUnmount(() => window.clearTimeout(timer));
 </script>
@@ -549,6 +724,7 @@ onBeforeUnmount(() => window.clearTimeout(timer));
     <PageHeader :title="t('search.title')">
       <template #actions>
         <AppButton
+          v-if="scope !== 'local'"
           size="sm"
           :variant="selection.active ? 'primary' : 'ghost'"
           @click="toggleBulk"
@@ -576,11 +752,12 @@ onBeforeUnmount(() => window.clearTimeout(timer));
               class="input !min-h-10 min-w-0 !rounded-full !bg-panel2/50 sm:w-40"
               :aria-label="t('search.typeLabel')"
             >
-              <option v-for="value in typeOptions" :key="value" :value="value">
+              <option v-for="value in availableTypeOptions" :key="value" :value="value">
                 {{ typeLabel(value) }}
               </option>
             </select>
             <select
+              v-if="scope !== 'local'"
               v-model="chatFilter"
               class="input !min-h-10 min-w-0 !rounded-full !bg-panel2/50 sm:w-44"
               :aria-label="t('search.chatLabel')"
@@ -618,6 +795,29 @@ onBeforeUnmount(() => window.clearTimeout(timer));
       </div>
 
       <div class="workspace-search px-3 pb-3 sm:px-4">
+        <div
+          class="mb-2 flex flex-wrap items-center gap-1.5"
+          role="radiogroup"
+          :aria-label="t('search.scopeLabel')"
+        >
+          <button
+            v-for="(option, index) in scopeOptions"
+            :key="option.value"
+            type="button"
+            role="radio"
+            class="chip"
+            :class="scope === option.value ? 'chip-active' : ''"
+            :aria-checked="scope === option.value"
+            :tabindex="scope === option.value ? 0 : -1"
+            @click="scope = option.value"
+            @keydown="onScopeKeydown($event, index)"
+          >
+            {{ t(option.label) }}
+          </button>
+          <span class="ml-1 hidden text-meta text-muted sm:inline">
+            {{ t(`search.scopeHint_${scope}`) }}
+          </span>
+        </div>
         <p
           v-if="syntaxWarnings.length"
           class="mb-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-meta text-warning"
@@ -656,23 +856,25 @@ onBeforeUnmount(() => window.clearTimeout(timer));
                 <input id="search-date-to" v-model="dateTo" type="date" class="input" :aria-label="t('search.dateTo')" />
               </div>
               <div>
-                <label class="label" for="search-sender-filter">{{ t("search.sender") }}</label>
+                <label class="label" for="search-sender-filter">
+                  {{ t(scope === "local" ? "search.author" : "search.sender") }}
+                </label>
                 <input
                   id="search-sender-filter"
                   v-model="sender"
                   class="input"
-                  :placeholder="t('search.senderPlaceholder')"
-                  :aria-label="t('search.sender')"
+                  :placeholder="t(scope === 'local' ? 'search.authorPlaceholder' : 'search.senderPlaceholder')"
+                  :aria-label="t(scope === 'local' ? 'search.author' : 'search.sender')"
                 />
               </div>
-              <div>
+              <div v-if="scope !== 'local'">
                 <label class="label" for="search-tag-filter">{{ t("search.tagFilter") }}</label>
                 <select id="search-tag-filter" v-model="tagId" class="input" :aria-label="t('search.tagFilter')">
                   <option :value="null">{{ t("search.all") }}</option>
                   <option v-for="tag in tags" :key="tag.id" :value="tag.id">{{ tag.name }}</option>
                 </select>
               </div>
-              <div>
+              <div v-if="scope !== 'local'">
                 <label class="label" for="search-folder-filter">{{ t("search.folderFilter") }}</label>
                 <select id="search-folder-filter" v-model="folderId" class="input" :aria-label="t('search.folderFilter')">
                   <option :value="null">{{ t("search.all") }}</option>
@@ -688,6 +890,9 @@ onBeforeUnmount(() => window.clearTimeout(timer));
                 </select>
               </div>
             </div>
+            <p v-if="scope === 'local'" class="mt-2 text-meta text-muted">
+              {{ t("search.localFilterHint") }}
+            </p>
             <details class="mt-3 border-t border-line/50 pt-2 text-meta text-muted">
               <summary class="inline-flex cursor-pointer select-none items-center gap-1 hover:text-fg">
                 <AppIcon name="info" :size="13" />
@@ -750,7 +955,13 @@ onBeforeUnmount(() => window.clearTimeout(timer));
 
         <div v-if="searches.length || savedLoading" class="mt-2 flex flex-wrap items-center gap-1.5">
           <span class="mr-1 text-meta text-muted">{{ t("search.saved") }}</span>
-          <span v-if="savedLoading" class="text-meta text-muted">{{ t("common.loading") }}</span>
+          <span v-if="savedLoading" class="inline-flex gap-1.5" aria-hidden="true">
+            <span
+              v-for="index in 2"
+              :key="index"
+              class="h-7 w-20 animate-pulse rounded-full border border-line/50 bg-panel2/70"
+            ></span>
+          </span>
           <span
             v-for="saved in searches"
             :key="saved.id"
@@ -787,9 +998,10 @@ onBeforeUnmount(() => window.clearTimeout(timer));
     </div>
 
     <BulkActionBar
+      v-if="scope !== 'local'"
       @changed="refreshActive"
       @deleted="refreshActive"
-      @select-all="selection.set(items.map((item) => item.id))"
+      @select-all="selection.set(sourceItems().map((item) => item.id))"
     />
 
     <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6">
@@ -848,17 +1060,24 @@ onBeforeUnmount(() => window.clearTimeout(timer));
         <div v-else class="overflow-hidden rounded-2xl border border-line/60 bg-panel/80 shadow-depth-card">
           <article
             v-for="m in items"
-            :key="m.id"
+            :key="itemKey(m)"
             role="button"
             tabindex="0"
-            :aria-label="t('search.openDetail')"
+            :aria-label="isLocalItem(m) ? t('search.openLocal') : t('search.openDetail')"
             class="list-row state-layer group min-h-[56px] cursor-pointer items-start px-4 py-3 focus-visible:bg-panel2/60 sm:items-center"
-            :class="{ 'is-selected': !selection.isStale && selection.ids.includes(m.id) }"
-            @click="onRowClick($event, m.id)"
-            @keydown.enter.self="openDetail(m.id)"
-            @keydown.space.self.prevent="openDetail(m.id)"
+            :class="{
+              'is-selected':
+                !isLocalItem(m) && !selection.isStale && selection.ids.includes(m.id),
+            }"
+            @click="onRowClick($event, m)"
+            @keydown.enter.self="openRow(m)"
+            @keydown.space.self.prevent="openRow(m)"
           >
-            <label v-if="selection.active" class="flex shrink-0 items-center" @click.stop>
+            <label
+              v-if="selection.active && !isLocalItem(m)"
+              class="flex shrink-0 items-center"
+              @click.stop
+            >
               <input
                 type="checkbox"
                 class="h-4 w-4 accent-accent"
@@ -881,7 +1100,7 @@ onBeforeUnmount(() => window.clearTimeout(timer));
                   </template>
                 </p>
                 <p
-                  v-if="m.caption"
+                  v-if="!isLocalItem(m) && m.caption"
                   class="line-clamp-1 whitespace-pre-wrap break-words text-meta text-fg2"
                 >
                   <template v-for="(part, index) in highlightParts(m.caption)" :key="index">
@@ -891,17 +1110,57 @@ onBeforeUnmount(() => window.clearTimeout(timer));
                     <template v-else>{{ part.text }}</template>
                   </template>
                 </p>
-                <p v-if="!m.text && !m.caption" class="text-meta text-muted">[{{ contentTypeLabel(m.content_type) }}]</p>
+                <p
+                  v-if="!m.text && isLocalItem(m)"
+                  class="text-meta text-muted"
+                >
+                  {{
+                    m.attachment_count
+                      ? t("search.localAttachments", { count: m.attachment_count })
+                      : t("trash.emptyContent")
+                  }}
+                </p>
+                <p
+                  v-if="!m.text && !isLocalItem(m) && !m.caption"
+                  class="text-meta text-muted"
+                >
+                  [{{ contentTypeLabel(m.content_type) }}]
+                </p>
               </div>
-              <div class="flex shrink-0 flex-wrap items-center gap-x-2 text-meta text-muted">
-                <span class="max-w-[10rem] truncate">{{ m.sender_name || t("chat.unknownSource") }}</span>
-                <time class="tabular-nums">{{ formatDateTime(m.date) }}</time>
+              <div class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 text-meta text-muted">
+                <template v-if="isLocalItem(m)">
+                  <span class="chip min-h-0 px-1.5 py-0 text-caption text-accent">
+                    {{ t("search.kindLocal") }}
+                  </span>
+                  <span
+                    v-if="m.origin === 'collection'"
+                    class="chip min-h-0 px-1.5 py-0 text-caption text-muted"
+                  >
+                    {{ t("collect.badge") }}
+                  </span>
+                  <span class="max-w-[12rem] truncate font-medium text-fg2">
+                    {{ m.thread_title }}
+                  </span>
+                  <span class="max-w-[10rem] truncate">
+                    {{ m.author_display_name || m.author || t("chat.unknownSource") }}
+                  </span>
+                  <span v-if="m.attachment_count && m.text">
+                    {{ t("search.localAttachments", { count: m.attachment_count }) }}
+                  </span>
+                  <time class="tabular-nums">{{ formatDateTime(m.created_at) }}</time>
+                </template>
+                <template v-else>
+                  <span class="max-w-[10rem] truncate">
+                    {{ m.sender_name || t("chat.unknownSource") }}
+                  </span>
+                  <time class="tabular-nums">{{ formatDateTime(m.date) }}</time>
+                </template>
               </div>
             </div>
             <AppIcon
               name="chevron-right"
               :size="14"
-              class="ml-1 shrink-0 -translate-x-1 text-muted opacity-0 transition-[opacity,transform] duration-150 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100 motion-reduce:translate-x-0 motion-reduce:transition-none"
+              class="ml-1 shrink-0 translate-x-0 text-muted opacity-60 transition-[opacity,transform] duration-150 sm:-translate-x-1 sm:opacity-0 sm:group-hover:translate-x-0 sm:group-hover:opacity-100 sm:group-focus-visible:translate-x-0 sm:group-focus-visible:opacity-100 motion-reduce:translate-x-0 motion-reduce:transition-none"
             />
           </article>
         </div>

@@ -136,6 +136,7 @@ export interface SourceChat {
 export interface SearchOptions {
   limit?: number;
   offset?: number;
+  scope?: "all" | "source" | "local";
   type?: string;
   chatId?: number;
   dateFrom?: string;
@@ -452,6 +453,24 @@ export interface LocalReply {
   attachments: LocalAttachment[];
 }
 
+export interface LocalTrashItem {
+  kind: "local_message" | "local_reply" | "local_thread";
+  id: number;
+  deleted_at: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  text?: string | null;
+  author?: string | null;
+  origin?: "local" | "collection";
+  thread_id?: number;
+  thread_title?: string;
+  title?: string;
+  message_id?: number;
+  message_text?: string | null;
+  attachment_count?: number;
+  message_count?: number;
+}
+
 export interface PublicMessage {
   id: number;
   tg_chat_id: number;
@@ -580,6 +599,8 @@ export interface TrashPurgeResult {
   candidates: number;
   purged: number;
   failed: number;
+  local_candidates?: number;
+  local_purged?: number;
   deleted_files: number;
   failed_files: number;
   share_links: number;
@@ -963,8 +984,15 @@ export const api = {
 
   deleteMessage: (id: number): Promise<{ ok: boolean; soft_deleted: boolean }> =>
     request(`/messages/${id}`, { method: "DELETE" }),
-  listTrash: (limit = 100): Promise<ListResult<PublicMessage & { deleted_at: string | null }>> =>
-    request(`/trash?limit=${limit}`),
+  listTrash: (
+    limit = 100,
+    offset = 0,
+    q = "",
+  ): Promise<ListResult<PublicMessage & { deleted_at: string | null; kind?: "message" }>> => {
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (q.trim()) params.set("q", q.trim());
+    return request(`/trash?${params.toString()}`);
+  },
   restoreMessage: (id: number): Promise<{ ok: boolean }> =>
     request(`/messages/${id}/restore`, { method: "POST" }),
   purgeMessage: (id: number): Promise<{ ok: boolean; deleted_files: number }> =>
@@ -1043,6 +1071,7 @@ export const api = {
       limit: String(opts.limit ?? 50),
     });
     if (opts.offset != null) params.set("offset", String(opts.offset));
+    if (opts.scope) params.set("scope", opts.scope);
     if (opts.type) params.set("type", opts.type);
     if (opts.chatId != null) params.set("chat_id", String(opts.chatId));
     if (opts.dateFrom) params.set("date_from", opts.dateFrom);
@@ -1091,6 +1120,10 @@ export const api = {
   },
   deleteLocalReply: (replyId: number): Promise<{ ok: boolean }> =>
     request(`/local-replies/${replyId}`, { method: "DELETE" }),
+  restoreLocalReply: (replyId: number): Promise<{ ok: boolean }> =>
+    request(`/local-replies/${replyId}/restore`, { method: "POST" }),
+  purgeLocalReply: (replyId: number): Promise<{ ok: boolean; deleted_files: number }> =>
+    request(`/local-replies/${replyId}/purge`, { method: "DELETE" }),
   listLocalThreads: (): Promise<ListResult<LocalThread>> => request("/local-threads"),
   setConversationPinned: (
     kind: ConversationKind,
@@ -1121,6 +1154,10 @@ export const api = {
     }),
   deleteLocalThread: (id: number): Promise<{ ok: boolean }> =>
     request(`/local-threads/${id}`, { method: "DELETE" }),
+  restoreLocalThread: (id: number): Promise<{ ok: boolean }> =>
+    request(`/local-threads/${id}/restore`, { method: "POST" }),
+  purgeLocalThread: (id: number): Promise<{ ok: boolean; deleted_files: number }> =>
+    request(`/local-threads/${id}/purge`, { method: "DELETE" }),
   listLocalThreadMessages: (
     id: number,
     q = "",
@@ -1158,6 +1195,21 @@ export const api = {
   },
   deleteLocalThreadMessage: (id: number): Promise<{ ok: boolean }> =>
     request(`/local-messages/${id}`, { method: "DELETE" }),
+  restoreLocalThreadMessage: (id: number): Promise<{ ok: boolean }> =>
+    request(`/local-messages/${id}/restore`, { method: "POST" }),
+  purgeLocalThreadMessage: (id: number): Promise<{ ok: boolean; deleted_files: number }> =>
+    request(`/local-messages/${id}/purge`, { method: "DELETE" }),
+  listLocalTrash: (
+    limit = 200,
+    offset = 0,
+    kind = "",
+    q = "",
+  ): Promise<ListResult<LocalTrashItem>> => {
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (kind) params.set("kind", kind);
+    if (q.trim()) params.set("q", q.trim());
+    return request(`/trash/local?${params.toString()}`);
+  },
   searchLocalMessages: (q: string, limit = 50): Promise<ListResult<LocalThreadMessage & { thread_title: string }>> =>
     request(`/local-search?q=${encodeURIComponent(q)}&limit=${limit}`),
   toggleFavorite: (id: number) =>

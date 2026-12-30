@@ -225,18 +225,24 @@ def purge_message(message_id: int, user: str = Depends(require_user)) -> dict:
 
 
 @router.get("/trash")
-def list_trash(limit: int = 100) -> dict:
+def list_trash(limit: int = 100, offset: int = 0, q: str | None = None) -> dict:
     from vaultpup.db.repository import list_trash as _list_trash
 
-    rows = _list_trash(limit)
+    safe_limit = max(1, min(int(limit), 1000))
+    safe_offset = max(0, int(offset))
+    rows = _list_trash(safe_limit + 1, safe_offset, q)
+    has_more = len(rows) > safe_limit
+    rows = rows[:safe_limit]
     return {
         "items": [
             {
                 **message_dict(row),
+                "kind": "message",
                 "deleted_at": row.deleted_at.isoformat() if row.deleted_at else None,
             }
             for row in rows
-        ]
+        ],
+        "next_offset": safe_offset + len(rows) if has_more else None,
     }
 
 

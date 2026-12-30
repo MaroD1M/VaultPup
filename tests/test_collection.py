@@ -360,8 +360,15 @@ def test_collection_unavailable_and_thread_delete(
         db.get(CollectionLink, token).expires_at = None
     assert public_client.get(f"/api/public/collect/{token}").status_code == 200
 
-    # 删除线程时收集链接应同步清理。
+    # 删除线程移入回收站：收集链接暂时不可用，恢复后恢复，永久删除才清理链接。
     assert auth_client.delete(f"/api/local-threads/{thread_id}", headers=headers).status_code == 200
+    assert public_client.get(f"/api/public/collect/{token}").status_code == 404
+    with session_scope() as db:
+        assert db.get(CollectionLink, token) is not None
+    assert auth_client.post(f"/api/local-threads/{thread_id}/restore", headers=headers).status_code == 200
+    assert public_client.get(f"/api/public/collect/{token}").status_code == 200
+    assert auth_client.delete(f"/api/local-threads/{thread_id}", headers=headers).status_code == 200
+    assert auth_client.delete(f"/api/local-threads/{thread_id}/purge", headers=headers).status_code == 200
     with session_scope() as db:
         assert db.get(CollectionLink, token) is None
 
@@ -405,6 +412,13 @@ def test_collection_message_identity_serialization_and_quota_rollback(
     meta = public_client.get(f"/api/public/collect/{token}").json()
     assert meta["remaining_submissions"] == 200
     assert meta["remaining_bytes"] == 1024 * 1024 * 1024
+
+    # 从回收站恢复后配额回退到已提交状态。
+    assert auth_client.post(f"/api/local-messages/{message['id']}/restore", headers=headers).status_code == 200
+    with session_scope() as db:
+        link = db.get(CollectionLink, token)
+        assert link.submission_count == 1
+        assert link.submitted_bytes == 10
 
 
 def test_collection_bulk_delete_and_auth_csrf(auth_client: TestClient):

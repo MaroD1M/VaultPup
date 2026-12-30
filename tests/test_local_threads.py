@@ -65,7 +65,29 @@ def test_local_thread_message_and_attachment_flow():
 
     deleted = client.delete(f"/api/local-threads/{thread['id']}")
     assert deleted.status_code == 200
+    assert deleted.json()["soft_deleted"] is True
+    assert all(path.exists() for path in files)
+    assert client.get("/api/local-threads").json()["items"] == []
+    assert client.get(f"/api/local-threads/{thread['id']}/messages").status_code == 404
+    assert client.get(f"/api/local-thread-attachments/{attachment['id']}").status_code == 404
+
+    trash = client.get("/api/trash/local")
+    assert trash.status_code == 200
+    thread_trash = [row for row in trash.json()["items"] if row["kind"] == "local_thread"]
+    assert [row["id"] for row in thread_trash] == [thread["id"]]
+    assert thread_trash[0]["title"] == "本地笔记"
+
+    restored = client.post(f"/api/local-threads/{thread['id']}/restore")
+    assert restored.status_code == 200
+    assert [item["id"] for item in client.get("/api/local-threads").json()["items"]] == [thread["id"]]
+    assert client.get(f"/api/local-thread-attachments/{attachment['id']}").status_code == 200
+
+    assert client.delete(f"/api/local-threads/{thread['id']}").status_code == 200
+    purged = client.delete(f"/api/local-threads/{thread['id']}/purge")
+    assert purged.status_code == 200
+    assert purged.json()["deleted_files"] == 2
     assert all(not path.exists() for path in files)
+    assert client.get("/api/trash/local").json()["items"] == []
 
 
 def test_local_thread_reply_edit_and_search():
@@ -135,3 +157,68 @@ def test_local_thread_message_requires_content():
         data={"text": ""},
     )
     assert response.status_code == 400
+
+
+def test_local_message_delete_moves_to_trash_and_restores():
+    client = _client()
+    thread = client.post("/api/local-threads", json={"title": "回收站"}).json()
+    tid = thread["id"]
+    first = client.post(
+        f"/api/local-threads/{tid}/messages/upload",
+        data={"text": "保留消息"},
+    ).json()
+    second = client.post(
+        f"/api/local-threads/{tid}/messages/upload",
+        data={"text": "待删除消息"},
+    ).json()
+
+    deleted = client.delete(f"/api/local-messages/{second['id']}")
+    assert deleted.status_code == 200
+    assert deleted.json()["soft_deleted"] is True
+    listed = client.get(f"/api/local-threads/{tid}/messages").json()
+    assert [item["id"] for item in listed["items"]] == [first["id"]]
+    assert client.get("/api/local-threads").json()["items"][0]["message_count"] == 1
+    assert client.patch(f"/api/local-messages/{second['id']}", json={"text": "x"}).status_code == 404
+    assert client.get("/api/local-search", params={"q": "待删除"}).json()["items"] == []
+
+    trash = client.get("/api/trash/local").json()["items"]
+    local_messages = [row for row in trash if row["kind"] == "local_message"]
+    assert [row["id"] for row in local_messages] == [second["id"]]
+    assert local_messages[0]["thread_title"] == "回收站"
+
+    restored = client.post(f"/api/local-messages/{second['id']}/restore")
+    assert restored.status_code == 200
+    listed = client.get(f"/api/local-threads/{tid}/messages").json()
+    assert [item["id"] for item in listed["items"]] == [first["id"], second["id"]]
+
+    assert client.delete(f"/api/local-messages/{second['id']}").status_code == 200
+    purged = client.delete(f"/api/local-messages/{second['id']}/purge")
+    assert purged.status_code == 200
+    assert client.get("/api/trash/local").json()["items"] == []
+
+
+def test_local_thread_purge_with_reply_chain_cleans_files():
+    client = _client()
+    thread = client.post("/api/local-threads", json={"title": "引用清理"}).json()
+    tid = thread["id"]
+    first = client.post(
+        f"/api/local-threads/{tid}/messages/upload",
+        data={"text": "根消息"},
+        files={"files": ("a.txt", b"root", "text/plain")},
+    ).json()
+    client.post(
+        f"/api/local-threads/{tid}/messages/upload",
+        data={"text": "引用回复", "reply_to_id": str(first["id"])},
+        files={"files": ("b.txt", b"reply", "text/plain")},
+    ).json()
+    folder = get_settings().data_dir / "local" / "threads" / str(tid)
+    files = list(folder.iterdir())
+    assert len(files) == 2
+
+    assert client.delete(f"/api/local-messages/{first['id']}").status_code == 200
+    assert client.delete(f"/api/local-threads/{tid}").status_code == 200
+    purged = client.delete(f"/api/local-threads/{tid}/purge")
+    assert purged.status_code == 200
+    assert purged.json()["deleted_files"] == 2
+    assert not folder.exists()
+    assert client.get("/api/trash/local").json()["items"] == []

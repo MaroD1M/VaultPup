@@ -345,7 +345,7 @@ def search_messages(
     q = (query or "").strip()
     if not q or limit <= 0:
         return []
-    limit = max(1, min(int(limit), 200))
+    limit = max(1, min(int(limit), 5000))
     offset = max(0, int(offset))
 
     engine = get_engine()
@@ -384,49 +384,167 @@ def search_messages(
     )
 
 
+def _local_filter_clauses(
+    *,
+    content_type: str | None,
+    date_from: datetime | None,
+    date_to: datetime | None,
+    sender: str | None,
+    has_media: bool | None,
+    include_local_origin: bool = False,
+    params: dict[str, object],
+) -> list[str]:
+    clauses: list[str] = []
+    if content_type is not None:
+        if content_type == "text":
+            clauses.extend(["m.text IS NOT NULL", "TRIM(m.text) != ''"])
+        elif content_type == "photo":
+            clauses.append(
+                "EXISTS (SELECT 1 FROM local_thread_attachments a "
+                "WHERE a.message_id = m.id AND a.mime LIKE 'image/%')"
+            )
+        elif content_type == "video":
+            clauses.append(
+                "EXISTS (SELECT 1 FROM local_thread_attachments a "
+                "WHERE a.message_id = m.id AND a.mime LIKE 'video/%')"
+            )
+        elif content_type in ("audio", "voice"):
+            clauses.append(
+                "EXISTS (SELECT 1 FROM local_thread_attachments a "
+                "WHERE a.message_id = m.id AND a.mime LIKE 'audio/%')"
+            )
+        elif content_type == "document":
+            clauses.extend(
+                [
+                    "EXISTS (SELECT 1 FROM local_thread_attachments a "
+                    "WHERE a.message_id = m.id)",
+                    "NOT EXISTS (SELECT 1 FROM local_thread_attachments a "
+                    "WHERE a.message_id = m.id AND (a.mime LIKE 'image/%' "
+                    "OR a.mime LIKE 'video/%' OR a.mime LIKE 'audio/%'))",
+                ]
+            )
+        else:
+            clauses.append("1 = 0")
+    if date_from is not None:
+        clauses.append("m.created_at >= :date_from")
+        params["date_from"] = _utc_naive(date_from).isoformat(
+            sep=" ", timespec="microseconds"
+        )
+    if date_to is not None:
+        clauses.append("m.created_at <= :date_to")
+        params["date_to"] = _utc_naive(date_to).isoformat(
+            sep=" ", timespec="microseconds"
+        )
+    if sender:
+        params["sender"] = f"%{_escape_like(sender)}%"
+        if include_local_origin:
+            clauses.append(
+                "(m.author LIKE :sender ESCAPE '\\' OR m.origin != 'collection')"
+            )
+        else:
+            clauses.append("m.author LIKE :sender ESCAPE '\\'")
+    if has_media is True:
+        clauses.append(
+            "EXISTS (SELECT 1 FROM local_thread_attachments a WHERE a.message_id = m.id)"
+        )
+    elif has_media is False:
+        clauses.append(
+            "NOT EXISTS (SELECT 1 FROM local_thread_attachments a WHERE a.message_id = m.id)"
+        )
+    return clauses
+
+
 def search_local_message_ids(
     query: str,
     *,
     thread_id: int | None = None,
     limit: int = 100,
+    offset: int = 0,
+    content_type: str | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    sender: str | None = None,
+    has_media: bool | None = None,
+    include_local_origin: bool = False,
 ) -> list[int]:
-    """本地会话消息搜索：FTS5 trigram 优先，短词/无 FTS 时回退 LIKE。"""
+    """本地会话消息搜索：FTS5 trigram 优先，短词/无 FTS/纯筛选时回退 SQL。"""
     q = (query or "").strip()
-    if not q or limit <= 0:
+    if limit <= 0:
         return []
-    limit = max(1, min(int(limit), 200))
+    limit = max(1, min(int(limit), 5000))
+    offset = max(0, int(offset))
+    has_filters = any(
+        value is not None
+        for value in (content_type, date_from, date_to, sender, has_media)
+    )
+    if not q and not has_filters:
+        return []
     engine = get_engine()
-    use_fts = len(q) >= _MIN_TRIGRAM_CHARS and _detect_fts5_trigram(engine) and _table_exists(engine, _LOCAL_FTS_TABLE)
+    base_clauses = ["m.is_deleted = 0", "t.is_deleted = 0"]
+    base_params: dict[str, object] = {"limit": limit, "offset": offset}
+    if thread_id is not None:
+        base_clauses.append("m.thread_id = :thread_id")
+        base_params["thread_id"] = thread_id
+    base_clauses.extend(
+        _local_filter_clauses(
+            content_type=content_type,
+            date_from=date_from,
+            date_to=date_to,
+            sender=sender,
+            has_media=has_media,
+            include_local_origin=include_local_origin,
+            params=base_params,
+        )
+    )
+    use_fts = (
+        bool(q)
+        and len(q) >= _MIN_TRIGRAM_CHARS
+        and _detect_fts5_trigram(engine)
+        and _table_exists(engine, _LOCAL_FTS_TABLE)
+    )
     if use_fts:
         phrase = '"' + q.replace('"', '""') + '"'
-        clauses = [f"{_LOCAL_FTS_TABLE} MATCH :match"]
-        params: dict[str, object] = {"match": phrase, "limit": limit}
-        if thread_id is not None:
-            clauses.append("m.thread_id = :thread_id")
-            params["thread_id"] = thread_id
+        params = {
+            **base_params,
+            "match": phrase,
+            "pattern": f"%{_escape_like(q)}%",
+        }
+        clauses = [
+            (
+                f"(m.id IN (SELECT rowid FROM {_LOCAL_FTS_TABLE} "
+                f"WHERE {_LOCAL_FTS_TABLE} MATCH :match) "
+                "OR EXISTS (SELECT 1 FROM local_thread_attachments a "
+                "WHERE a.message_id = m.id AND a.file_name LIKE :pattern ESCAPE '\\'))"
+            ),
+            *base_clauses,
+        ]
         stmt = text(
-            f"SELECT m.id FROM {_LOCAL_FTS_TABLE} "
-            f"JOIN local_thread_messages m ON m.id = {_LOCAL_FTS_TABLE}.rowid "
+            "SELECT m.id FROM local_thread_messages m "
+            "JOIN local_threads t ON t.id = m.thread_id "
             f"WHERE {' AND '.join(clauses)} "
-            "ORDER BY m.updated_at DESC, m.id DESC LIMIT :limit"
+            "ORDER BY m.updated_at DESC, m.id DESC LIMIT :limit OFFSET :offset"
         )
         try:
             with engine.connect() as conn:
                 return [int(row[0]) for row in conn.execute(stmt, params).all()]
         except SQLAlchemyError as exc:
             log.warning("local_search_fts_query_failed", error=str(exc))
-    pattern = f"%{_escape_like(q)}%"
+    clauses = list(base_clauses)
+    params = dict(base_params)
+    if q:
+        clauses.append(
+            "(m.text LIKE :pattern ESCAPE '\\' "
+            "OR EXISTS (SELECT 1 FROM local_thread_attachments a "
+            "WHERE a.message_id = m.id AND a.file_name LIKE :pattern ESCAPE '\\'))"
+        )
+        params["pattern"] = f"%{_escape_like(q)}%"
     with engine.connect() as conn:
-        clauses = ["m.text LIKE :pattern ESCAPE '\\'"]
-        params = {"pattern": pattern, "limit": limit}
-        if thread_id is not None:
-            clauses.append("m.thread_id = :thread_id")
-            params["thread_id"] = thread_id
         rows = conn.execute(
             text(
                 "SELECT m.id FROM local_thread_messages m "
+                "JOIN local_threads t ON t.id = m.thread_id "
                 f"WHERE {' AND '.join(clauses)} "
-                "ORDER BY m.updated_at DESC, m.id DESC LIMIT :limit"
+                "ORDER BY m.updated_at DESC, m.id DESC LIMIT :limit OFFSET :offset"
             ),
             params,
         ).all()

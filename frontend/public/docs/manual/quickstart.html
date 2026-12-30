@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>quickstart · VaultPup</title>
+    <style>
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #0c0e12; color: #e6e9ef; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.7; }
+main { width: min(100% - 2rem, 60rem); margin: 0 auto; padding: 2.25rem 0 4rem; }
+nav { margin-bottom: 1.25rem; font-size: 0.875rem; }
+a { color: #7aa7ff; text-decoration: underline; text-underline-offset: 2px; }
+h1 { font-size: 1.6rem; margin: 0 0 1rem; }
+h2 { font-size: 1.25rem; margin: 2rem 0 0.75rem; border-bottom: 1px solid #2a303c; padding-bottom: 0.35rem; }
+h3 { font-size: 1.05rem; margin: 1.5rem 0 0.5rem; }
+p, li, td, th { font-size: 0.9375rem; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85em; background: #141821; border: 1px solid #2a303c; border-radius: 0.3rem; padding: 0.1rem 0.3rem; }
+pre { overflow-x: auto; padding: 1rem; border: 1px solid #2a303c; border-radius: 0.75rem; background: #141821; }
+pre code { background: none; border: 0; padding: 0; }
+blockquote { margin: 1rem 0; padding: 0.25rem 1rem; border-left: 3px solid #4b5563; color: #b6bfce; }
+.table-wrap { overflow-x: auto; margin: 1rem 0; border: 1px solid #2a303c; border-radius: 0.75rem; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 0.55rem 0.7rem; text-align: left; vertical-align: top; border-bottom: 1px solid #2a303c; }
+th { background: #141821; color: #9aa3b2; }
+tr:last-child td { border-bottom: 0; }
+hr { border: 0; border-top: 1px solid #2a303c; margin: 1.5rem 0; }
+.doc-image { color: #9aa3b2; font-style: italic; }
+@media (prefers-color-scheme: light) {
+  body { background: #f6f7f9; color: #1b1f27; }
+  a { color: #1d4ed8; }
+  h2 { border-bottom-color: #d8dde6; }
+  code, pre, th { background: #ffffff; }
+  code, pre, .table-wrap, th, td, hr { border-color: #d8dde6; }
+  th { color: #5b6472; }
+  blockquote { color: #4b5563; }
+}
+</style>
+  </head>
+  <body>
+    <main>
+      <nav><a href="/settings">← 返回设置</a> · <a href="/docs/README.html">文档首页</a></nav>
+      <h1 id="快速开始-单镜像-无需填写机密">快速开始（单镜像 · 无需填写机密）</h1>
+<blockquote><p>前置：Docker Engine + Docker Compose 的 Linux（amd64/arm64），以及一个 Telegram 账号手机号。 <strong>无需在 `.env` 里填写任何机密</strong>——所有配置在应用内完成（非机密运行参数可沿用示例默认值）。</p></blockquote>
+<h2 id="1-启动">1. 启动</h2>
+<pre><code class="language-bash">git clone &lt;this-repo&gt; vaultpup &amp;&amp; cd vaultpup
+docker compose up -d
+docker compose ps            # 应只有一个容器 vaultpup</code></pre>
+<blockquote><p><code>.env</code> 仅用于可选的非机密参数（如 <code>VAULTPUP_TZ</code>、<code>VAULTPUP_DATA_DIR</code>）。可先 <code>cp .env.example .env</code> 再按需修改； 不想改就直接启动。</p></blockquote>
+<h2 id="2-获取一次性安装令牌">2. 获取一次性安装令牌</h2>
+<p>首次启动会生成 <code>SETUP_TOKEN</code>（防远程抢先初始化）：</p>
+<pre><code class="language-bash">cat ./data/SETUP_TOKEN
+# 注：引导期启动日志会输出令牌；也可直接读取文件</code></pre>
+<h2 id="3-首次引导-setup">3. 首次引导（/setup）</h2>
+<p>浏览器打开 <code>http://&lt;服务器IP&gt;:8080/setup</code>，输入令牌，按向导填写：</p>
+<ol>
+<li><strong>管理员</strong>：用户名 + 强密码。</li>
+<li><strong>Telegram（单 Bot）</strong>：Bot Token（@BotFather）、<code>api_id</code> / <code>api_hash</code>（&lt;https://my.telegram.org/apps&gt;，仅用于自建 Local Bot API）。</li>
+<li>保存后应用会<strong>热启动 Local Bot API</strong>，无需重启容器。</li>
+<li>同一时间仅运行一个 Bot；之后可在设置中更换 Bot Token / API 凭据（热重启 bot-api，历史归档保留，新消息由新 Bot 接收）。</li>
+<li><strong>管理员绑定（可选）</strong>：在设置页填写 Telegram 用户 ID；绑定后给 bot 发 <code>/start</code> 可确认。</li>
+<li><strong>访问模式</strong>：<code>personal</code>（仅自己）/ <code>allowlist</code>（白名单）/ <code>open</code>（谨慎）。</li>
+<li>完成 → 进入应用。</li>
+</ol>
+<p>完成后 <code>SETUP_TOKEN</code> 自动删除。</p>
+<h2 id="4-开始归档">4. 开始归档</h2>
+<ul>
+<li>把消息<strong>转发给你的 bot</strong>（或直接发给它）→ 出现在聊天流。</li>
+<li><strong>频道</strong>：先把 bot 设为频道管理员；<strong>群</strong>：需要全部消息时关闭隐私模式或给 bot 管理员权限。</li>
+<li>未知来源会进入 <strong>设置 → 访问控制 → 待审批</strong>，点击「允许」后开始归档。</li>
+</ul>
+<h2 id="5-验证大文件">5. 验证大文件</h2>
+<p>转发一个 &gt;50MB 的视频（Local Bot API 上限 2000MB）：日志应显示走 Local Bot API（<code>file_path</code> 为本地路径）， 文件落在 <code>/data/media/blobs/</code>，界面可播放。</p>
+<h2 id="6-常见问题">6. 常见问题</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>现象</th>
+<th>处理</th>
+</tr></thead><tbody>
+<tr>
+<td>找不到 SETUP_TOKEN</td>
+<td>查看 <code>./data/SETUP_TOKEN</code> 或 <code>docker exec vaultpup cat /data/SETUP_TOKEN</code></td>
+</tr>
+<tr>
+<td>8081 端口冲突</td>
+<td>仅内部使用；通过 <code>VAULTPUP_BOT_API_BASE</code> 或 <code>config.yaml</code> 的 <code>bot.api_base</code> 调整监听地址</td>
+</tr>
+<tr>
+<td>bot 收不到消息</td>
+<td>私聊先 <code>/start</code>；群里注意隐私模式/给 bot 发消息权限</td>
+</tr>
+<tr>
+<td>改凭据后不生效</td>
+<td>保存时应用应热重启 bot-api；必要时 <code>docker compose restart vaultpup</code></td>
+</tr>
+<tr>
+<td>贴纸不动</td>
+<td>首次访问触发转码，稍后刷新</td>
+</tr>
+</tbody></table></div>
+<h2 id="7-群晖-nas">7. 群晖 / NAS</h2>
+<p>Container Manager 可直接使用预构建镜像。最小 Compose 只需要镜像、端口和 <code>/data</code> 卷：</p>
+<pre><code class="language-yaml">services:
+  vaultpup:
+    image: ghcr.io/marod1m/vaultpup:0.1.3
+    container_name: vaultpup
+    restart: unless-stopped
+    network_mode: bridge
+    stop_grace_period: 30s
+    ports:
+      - &quot;8080:8080&quot;
+    volumes:
+      - /volume1/docker/vaultpup/data:/data</code></pre>
+<ul>
+<li>设置页已内置，无需另装数据库。</li>
+<li>打开 <code>http://&lt;NAS-IP&gt;:8080/setup</code>，安装令牌在宿主机 <code>/volume1/docker/vaultpup/data/SETUP_TOKEN</code>。</li>
+<li><code>VAULTPUP_DATA_DIR</code>、<code>VAULTPUP_DB_PATH</code>、<code>VAULTPUP_BOT_API_BASE</code> 可省略；不要删除 <code>/data</code>。</li>
+<li>bridge 网络下访问宿主机代理用 NAS 局域网 IP，并确保代理允许局域网连接。</li>
+<li>建议保留 README 中的 healthcheck 与日志轮转配置，便于 Container Manager 查看状态。</li>
+<li>如果改了端口映射，<code>/setup</code> 使用映射后的宿主机端口。</li>
+</ul>
+<blockquote><p>生产环境请加 HTTPS 反向代理，仅暴露 8080，参见 <code>operations.md</code>。 若要通过环境变量一次性导入凭据并跳过向导：同时提供 <code>VAULTPUP_BOT_TOKEN</code>、<code>VAULTPUP_API_ID</code>、<code>VAULTPUP_API_HASH</code>、<code>VAULTPUP_WEB_PASSWORD</code>；不完整则自动回退 <code>/setup</code>。</p></blockquote>
+    </main>
+  </body>
+</html>

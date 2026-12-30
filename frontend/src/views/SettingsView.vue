@@ -733,10 +733,9 @@ const aboutLoading = ref(false);
 const aboutFailed = ref(false);
 const aboutLoaded = ref(false);
 
-const DOCS_BASE = "https://github.com/MaroD1M/VaultPup/blob/main";
 const docsLinks = [
-  { key: "settings.docsManual", href: `${DOCS_BASE}/manual/README.md` },
-  { key: "settings.docsReadme", href: `${DOCS_BASE}/README.md` },
+  { key: "settings.docsManual", href: "/docs/manual/README.html" },
+  { key: "settings.docsReadme", href: "/docs/README.html" },
 ];
 
 function formatBytes(bytes: number | null | undefined): string {
@@ -3415,13 +3414,13 @@ onMounted(() => {
           class="flex flex-wrap gap-x-4 gap-y-1 border-t border-line/70 pt-2 text-meta"
         >
           <a
-            href="/legal/LICENSE"
+            href="/legal/LICENSE.html"
             target="_blank"
             rel="noopener noreferrer"
             class="text-accent underline decoration-accent/40 underline-offset-2"
           >{{ t("settings.licenseFull") }}</a>
           <a
-            href="/legal/THIRD_PARTY_NOTICES.md"
+            href="/legal/THIRD_PARTY_NOTICES.html"
             target="_blank"
             rel="noopener noreferrer"
             class="text-accent underline decoration-accent/40 underline-offset-2"

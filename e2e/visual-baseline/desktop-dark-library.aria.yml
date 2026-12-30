@@ -31,11 +31,12 @@
 - main:
   - heading "Library" [level=1]
   - button "Bulk"
-  - button "Favorites" [pressed]
-  - button "Tags"
-  - button "Folders"
-  - button "Reminders"
-  - button "Shares"
+  - tablist "Library sections":
+    - tab "Favorites" [selected]
+    - tab "Tags"
+    - tab "Folders"
+    - tab "Reminders"
+    - tab "Shares"
   - button "A deterministic visual baseline message. Avery · <time>":
     - paragraph: A deterministic visual baseline message.
     - text: Avery · <time>

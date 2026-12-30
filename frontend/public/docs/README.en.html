@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>README.en · VaultPup</title>
+    <style>
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #0c0e12; color: #e6e9ef; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.7; }
+main { width: min(100% - 2rem, 60rem); margin: 0 auto; padding: 2.25rem 0 4rem; }
+nav { margin-bottom: 1.25rem; font-size: 0.875rem; }
+a { color: #7aa7ff; text-decoration: underline; text-underline-offset: 2px; }
+h1 { font-size: 1.6rem; margin: 0 0 1rem; }
+h2 { font-size: 1.25rem; margin: 2rem 0 0.75rem; border-bottom: 1px solid #2a303c; padding-bottom: 0.35rem; }
+h3 { font-size: 1.05rem; margin: 1.5rem 0 0.5rem; }
+p, li, td, th { font-size: 0.9375rem; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85em; background: #141821; border: 1px solid #2a303c; border-radius: 0.3rem; padding: 0.1rem 0.3rem; }
+pre { overflow-x: auto; padding: 1rem; border: 1px solid #2a303c; border-radius: 0.75rem; background: #141821; }
+pre code { background: none; border: 0; padding: 0; }
+blockquote { margin: 1rem 0; padding: 0.25rem 1rem; border-left: 3px solid #4b5563; color: #b6bfce; }
+.table-wrap { overflow-x: auto; margin: 1rem 0; border: 1px solid #2a303c; border-radius: 0.75rem; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 0.55rem 0.7rem; text-align: left; vertical-align: top; border-bottom: 1px solid #2a303c; }
+th { background: #141821; color: #9aa3b2; }
+tr:last-child td { border-bottom: 0; }
+hr { border: 0; border-top: 1px solid #2a303c; margin: 1.5rem 0; }
+.doc-image { color: #9aa3b2; font-style: italic; }
+@media (prefers-color-scheme: light) {
+  body { background: #f6f7f9; color: #1b1f27; }
+  a { color: #1d4ed8; }
+  h2 { border-bottom-color: #d8dde6; }
+  code, pre, th { background: #ffffff; }
+  code, pre, .table-wrap, th, td, hr { border-color: #d8dde6; }
+  th { color: #5b6472; }
+  blockquote { color: #4b5563; }
+}
+</style>
+  </head>
+  <body>
+    <main>
+      <nav><a href="/settings">← 返回设置</a> · <a href="/docs/README.html">文档首页</a></nav>
+      <h1 id="vaultpup">VaultPup</h1>
+<p><a href="README.html">简体中文</a> | <strong>English</strong></p>
+<p><span class="doc-image">[图片：VaultPup animated banner]</span></p>
+<blockquote><p>🐾 <strong>Self-hosted Telegram archive · 自托管 Telegram 归档工具</strong> Forward messages to your bot and keep them on your own disk.</p></blockquote>
+<p>VaultPup is a single-user, self-hosted Telegram archive. Save text, photos, videos, voice messages, documents, stickers and animated emoji to local disk, then browse, search and organize them in a modern chat-style workspace. <strong>One container · SQLite + local files · no external database or Redis.</strong></p>
+<h2 id="features">✨ Features</h2>
+<ul>
+<li>🐳 <strong>One image / Bot-only</strong>: Bot API with optional Local Bot API; backend, frontend and migrations in one container.</li>
+<li>💬 <strong>Chat workspace</strong>: chat list, message stream, info drawer, media lightbox/audio player, mobile navigation and PWA.</li>
+<li>🔎 <strong>Archive &amp; search</strong>: FTS5 full-text search, tags/folders/favorites/notes/reminders, trash &amp; undo, JSON/HTML/ZIP export.</li>
+<li>🗂️ <strong>Local replies &amp; chats</strong>: inline comment-style replies, <code>/local</code> chats, attachments, inline editing, read-only sharing and <strong>public collection links</strong> (<code>/c/{token}</code> write-only intake with optional password/expiry/quota and clipboard paste for images and files).</li>
+<li>🔐 <strong>Access &amp; recovery</strong>: single admin, allowlist/approval/security watch, audit log, encrypted backup and restore.</li>
+<li>🎨 <strong>Synced appearance</strong>: dark/light themes, self-hosted fonts, wallpaper library and cross-device sync.</li>
+</ul>
+<h2 id="preview">📸 Preview</h2>
+<blockquote><p>Screenshots use synthetic demo data only — no real accounts, chats, credentials or paths.</p></blockquote>
+<p>&lt;p align=&quot;center&quot;&gt; &lt;img src=&quot;docs/screenshots/chat.png&quot; alt=&quot;Message stream&quot; width=&quot;49%&quot;&gt; &lt;img src=&quot;docs/screenshots/overview.png&quot; alt=&quot;Overview&quot; width=&quot;49%&quot;&gt; &lt;/p&gt; &lt;p align=&quot;center&quot;&gt; &lt;img src=&quot;docs/screenshots/local.png&quot; alt=&quot;Local chat&quot; width=&quot;49%&quot;&gt; &lt;img src=&quot;docs/screenshots/search.png&quot; alt=&quot;Search&quot; width=&quot;49%&quot;&gt; &lt;/p&gt; &lt;p align=&quot;center&quot;&gt; &lt;img src=&quot;docs/screenshots/collect.png&quot; alt=&quot;Public collection page&quot; width=&quot;49%&quot;&gt; &lt;img src=&quot;docs/screenshots/library-shares.png&quot; alt=&quot;Share and collection link management&quot; width=&quot;49%&quot;&gt; &lt;/p&gt;</p>
+<p>&lt;details&gt; &lt;summary&gt;More screenshots: inspector / settings / security / mobile / light mode&lt;/summary&gt;</p>
+<p>&lt;p align=&quot;center&quot;&gt; &lt;img src=&quot;docs/screenshots/inspector.png&quot; alt=&quot;Message inspector&quot; width=&quot;49%&quot;&gt; &lt;img src=&quot;docs/screenshots/settings.png&quot; alt=&quot;Settings&quot; width=&quot;49%&quot;&gt; &lt;/p&gt; &lt;p align=&quot;center&quot;&gt; &lt;img src=&quot;docs/screenshots/security.png&quot; alt=&quot;Security watch&quot; width=&quot;49%&quot;&gt; &lt;img src=&quot;docs/screenshots/account.png&quot; alt=&quot;Account profile&quot; width=&quot;49%&quot;&gt; &lt;/p&gt; &lt;p align=&quot;center&quot;&gt; &lt;img src=&quot;docs/screenshots/chat-detail.png&quot; alt=&quot;Source chat&quot; width=&quot;49%&quot;&gt; &lt;img src=&quot;docs/screenshots/context-menu.png&quot; alt=&quot;Message menu&quot; width=&quot;49%&quot;&gt; &lt;/p&gt; &lt;p align=&quot;center&quot;&gt; &lt;img src=&quot;docs/screenshots/chat-light.png&quot; alt=&quot;Light message stream&quot; width=&quot;49%&quot;&gt; &lt;img src=&quot;docs/screenshots/settings-light.png&quot; alt=&quot;Light settings&quot; width=&quot;49%&quot;&gt; &lt;/p&gt; &lt;p align=&quot;center&quot;&gt; &lt;img src=&quot;docs/screenshots/mobile-overview.png&quot; alt=&quot;Mobile overview&quot; width=&quot;22%&quot;&gt; &lt;img src=&quot;docs/screenshots/mobile-chat.png&quot; alt=&quot;Mobile chat&quot; width=&quot;22%&quot;&gt; &lt;img src=&quot;docs/screenshots/mobile-nav.png&quot; alt=&quot;Navigation drawer&quot; width=&quot;22%&quot;&gt; &lt;/p&gt;</p>
+<p>&lt;/details&gt;</p>
+<h2 id="quick-start">🚀 Quick Start</h2>
+<h3 id="minimal-compose">Minimal Compose</h3>
+<pre><code class="language-yaml">services:
+  vaultpup:
+    image: ghcr.io/marod1m/vaultpup:latest
+    container_name: vaultpup
+    restart: unless-stopped
+    network_mode: bridge
+    stop_grace_period: 30s
+    ports:
+      - &quot;8080:8080&quot;
+    volumes:
+      - ./data:/data</code></pre>
+<p>Save as <code>docker-compose.yml</code> and run:</p>
+<pre><code class="language-bash">docker compose up -d</code></pre>
+<h3 id="compose-from-this-repository-synology-recommended">Compose from this repository (Synology recommended)</h3>
+<pre><code class="language-bash">docker compose -f docker-compose.nas.yml up -d</code></pre>
+<p>First start:</p>
+<ol>
+<li>Read the setup token: <code>cat ./data/SETUP_TOKEN</code> (adjust for your NAS data path)</li>
+<li>Open <code>http://&lt;host&gt;:8080/setup</code> and complete the wizard</li>
+<li>Forward messages to your bot in Telegram</li>
+</ol>
+<p>Pin a version and data directory:</p>
+<pre><code class="language-bash">VAULTPUP_IMAGE=ghcr.io/marod1m/vaultpup:0.1.3 \
+VAULTPUP_DATA_DIR_HOST=./data \
+docker compose -f docker-compose.nas.yml up -d</code></pre>
+<blockquote><p>Synology, reverse proxy, backup/restore and upgrades: <a href="manual/quickstart.html">`manual/quickstart.md`</a> / <a href="manual/operations.html">`manual/operations.md`</a>.</p></blockquote>
+<h2 id="docs">📚 Docs</h2>
+<p><a href="manual/user-guide.html">User guide</a> · <a href="manual/quickstart.html">Quick start</a> · <a href="manual/operations.html">Operations</a> · <a href="CHANGELOG.html">Changelog</a> · <a href="SECURITY.html">Security</a></p>
+<h2 id="license">📄 License</h2>
+<p><a href="/legal/LICENSE.html">MIT</a> © VaultPup contributors · See <a href="/legal/THIRD_PARTY_NOTICES.html">THIRD_PARTY_NOTICES.md</a> for bundled components and fonts · Only archive content you have the right to save.</p>
+    </main>
+  </body>
+</html>

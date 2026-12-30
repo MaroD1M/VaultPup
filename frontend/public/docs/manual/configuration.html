@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>configuration · VaultPup</title>
+    <style>
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #0c0e12; color: #e6e9ef; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.7; }
+main { width: min(100% - 2rem, 60rem); margin: 0 auto; padding: 2.25rem 0 4rem; }
+nav { margin-bottom: 1.25rem; font-size: 0.875rem; }
+a { color: #7aa7ff; text-decoration: underline; text-underline-offset: 2px; }
+h1 { font-size: 1.6rem; margin: 0 0 1rem; }
+h2 { font-size: 1.25rem; margin: 2rem 0 0.75rem; border-bottom: 1px solid #2a303c; padding-bottom: 0.35rem; }
+h3 { font-size: 1.05rem; margin: 1.5rem 0 0.5rem; }
+p, li, td, th { font-size: 0.9375rem; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85em; background: #141821; border: 1px solid #2a303c; border-radius: 0.3rem; padding: 0.1rem 0.3rem; }
+pre { overflow-x: auto; padding: 1rem; border: 1px solid #2a303c; border-radius: 0.75rem; background: #141821; }
+pre code { background: none; border: 0; padding: 0; }
+blockquote { margin: 1rem 0; padding: 0.25rem 1rem; border-left: 3px solid #4b5563; color: #b6bfce; }
+.table-wrap { overflow-x: auto; margin: 1rem 0; border: 1px solid #2a303c; border-radius: 0.75rem; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 0.55rem 0.7rem; text-align: left; vertical-align: top; border-bottom: 1px solid #2a303c; }
+th { background: #141821; color: #9aa3b2; }
+tr:last-child td { border-bottom: 0; }
+hr { border: 0; border-top: 1px solid #2a303c; margin: 1.5rem 0; }
+.doc-image { color: #9aa3b2; font-style: italic; }
+@media (prefers-color-scheme: light) {
+  body { background: #f6f7f9; color: #1b1f27; }
+  a { color: #1d4ed8; }
+  h2 { border-bottom-color: #d8dde6; }
+  code, pre, th { background: #ffffff; }
+  code, pre, .table-wrap, th, td, hr { border-color: #d8dde6; }
+  th { color: #5b6472; }
+  blockquote { color: #4b5563; }
+}
+</style>
+  </head>
+  <body>
+    <main>
+      <nav><a href="/settings">← 返回设置</a> · <a href="/docs/README.html">文档首页</a></nav>
+      <h1 id="配置说明">配置说明</h1>
+<blockquote><p><strong>设计原则：尽量不写环境变量。</strong> 除少数非机密运行参数外，所有配置（含 bot token、api 凭据、 访问白名单）都在<strong>应用设置界面</strong>完成，并<strong>持久化</strong>在 <code>/data</code> 的数据库中。</p></blockquote>
+<h2 id="1-配置来源与优先级">1. 配置来源与优先级</h2>
+<pre><code>首次:   环境变量(完整凭据) ──一次性导入──► 数据库
+运行:   数据库为准（设置界面读写，热生效）
+调试:   VAULTPUP_FORCE_ENV=1 时环境变量强制覆盖（默认关闭，计划）</code></pre>
+<ul>
+<li>不再要求 <code>.env</code> 提供 <code>BOT_TOKEN/API_ID/API_HASH/WEB_PASSWORD</code>。</li>
+<li>机密（bot token、api_hash、管理员密码哈希）用 <strong>Fernet</strong> 加密，密钥 <code>/data/encryption.key</code>。</li>
+<li>首次启动为 <code>setup</code> 模式，仅开放 <code>/setup</code>（一次性令牌保护）。</li>
+</ul>
+<h2 id="2-可选的运行期环境变量-env-非机密">2. 可选的运行期环境变量（<code>.env</code>，非机密）</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>变量</th>
+<th>默认</th>
+<th>说明</th>
+</tr></thead><tbody>
+<tr>
+<td><code>VAULTPUP_DATA_DIR</code></td>
+<td><code>/data</code></td>
+<td>数据根目录（数据库、媒体、密钥、备份）</td>
+</tr>
+<tr>
+<td><code>VAULTPUP_TZ</code></td>
+<td><code>UTC</code></td>
+<td>可选兜底展示时区；仅当数据库未设置有效时区时使用</td>
+</tr>
+<tr>
+<td><code>VAULTPUP_LOG_LEVEL</code></td>
+<td><code>INFO</code></td>
+<td>日志级别</td>
+</tr>
+</tbody></table></div>
+<blockquote><p>时区以设置界面写入数据库的 <code>settings.timezone</code> 为准；<code>VAULTPUP_TZ</code>（以及容器 <code>TZ</code>）只是可选兜底，数据库设置优先。 这些都可留空使用默认值。机密一律走设置界面。</p></blockquote>
+<h3 id="2-1-可选-config-yaml-非机密">2.1 可选 <code>config.yaml</code>（非机密）</h3>
+<p>优先级：**<code>VAULTPUP_*</code> 环境变量 &gt; <code>config.yaml</code> &gt; 默认值**。支持的嵌套键：</p>
+<ul>
+<li><code>app.timezone</code>（可选兜底；数据库 <code>settings.timezone</code> 优先）、<code>app.data_dir</code>、<code>app.secret_key</code></li>
+<li><code>database.sqlite_path</code>（数据库固定为 SQLite，无类型/URL 切换）</li>
+<li><code>bot.token</code>、<code>bot.api_base</code>、<code>bot_api.api_id</code>、<code>bot_api.api_hash</code></li>
+<li><code>media.max_file_size_mb</code>、<code>media.thumb_max_px</code>、<code>media.sticker_format</code></li>
+<li><code>logging.level</code></li>
+</ul>
+<p>未列出的键会被忽略；示例见 <code>config/config.example.yaml</code>（不含 <code>${ENV}</code> 插值，机密请用设置界面或 <code>VAULTPUP_*</code>）。</p>
+<h2 id="3-自动化导入-已实现">3. 自动化导入（已实现）</h2>
+<p>CI/脚本部署时，可在首次启动时用环境变量一次性导入（导入后以数据库为准）。 <strong>必须同时提供</strong>以下 4 项，否则自动回退 <code>/setup</code> 向导：</p>
+<pre><code class="language-ini">VAULTPUP_BOT_TOKEN=...
+VAULTPUP_API_ID=...
+VAULTPUP_API_HASH=...
+VAULTPUP_WEB_PASSWORD=...
+# 可选：VAULTPUP_WEB_USERNAME=admin、VAULTPUP_ACCESS_MODE、VAULTPUP_LANGUAGE、VAULTPUP_ADMIN_TG_ID</code></pre>
+<ul>
+<li>已引导后不会再次导入/覆盖。</li>
+<li>导入后删除 <code>SETUP_TOKEN</code>；仍建议首次登录后修改密码。</li>
+<li><code>VAULTPUP_FORCE_ENV=1</code> 强制覆盖仍为计划项。</li>
+</ul>
+<h2 id="4-应用设置界面-与当前-ui-对齐">4. 应用设置界面（与当前 UI 对齐）</h2>
+<p>当前设置界面 <code>/settings</code> 包含：</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Tab</th>
+<th>内容</th>
+</tr></thead><tbody>
+<tr>
+<td>账户</td>
+<td>登录名、显示名、密码、头像（跨设备同步，未设置回退品牌 logo）</td>
+</tr>
+<tr>
+<td>常规</td>
+<td>语言（中文/English）、时区（预设选择）、分页、公开基础 URL；外观（即时生效）：主题（system/dark/light）、强调色、壁纸（预设/自定义图片：模糊、图片不透明度、蒙层、填充方式）、消息密度，服务端跨设备同步</td>
+</tr>
+<tr>
+<td>Telegram</td>
+<td>Bot Token、api_id/api_hash（Local Bot API）、代理 URL、连接测试</td>
+</tr>
+<tr>
+<td>媒体</td>
+<td>单文件上限（0=不额外限制，仍受 2000MB 限制）、缩略图尺寸、贴纸格式、下载/转码并发、ffmpeg 线程、磁盘配额、临时文件 TTL、全局遮罩</td>
+</tr>
+<tr>
+<td>存储</td>
+<td>用量、来源占用、重复/孤儿报告与清理、回收站保留与清理、设置导出/导入</td>
+</tr>
+<tr>
+<td>备份</td>
+<td>立即/定时备份、保留数、加密密码、恢复/校验</td>
+</tr>
+<tr>
+<td>关于</td>
+<td>版本、许可证、Python/SQLite、DB 路径、站内日志</td>
+</tr>
+</tbody></table></div>
+<p>访问控制与任务<strong>不是</strong>设置页内的 Tab，而是独立页面：</p>
+<div class="table-wrap"><table><thead><tr>
+<th>页面</th>
+<th>内容</th>
+</tr></thead><tbody>
+<tr>
+<td><code>/access</code></td>
+<td>访问模式、白名单搜索/筛选/批量、待审批、审计、多个管理员 ID（逗号分隔）、入库限流</td>
+</tr>
+<tr>
+<td><code>/jobs</code></td>
+<td>队列状态、失败重试</td>
+</tr>
+</tbody></table></div>
+<blockquote><p>设置导出/导入仅包含非机密 settings；代理与 bot 凭据不回显、不导出。</p></blockquote>
+<blockquote><p>本产品<strong>仅 Bot 身份（单 Bot）</strong>：没有个人号/MTProto 登录；<code>api_id/api_hash</code> 只用于自建 Local Bot API。 同一时间仅运行一个 Bot；可在设置中更换 Bot Token / API 凭据（热重启 bot-api，历史归档保留，新消息由新 Bot 接收）。 管理员需在「访问控制」页填写 <code>admin_tg_id</code>（多个用逗号分隔；绑定后给 bot 发 <code>/start</code> 可确认）； 否则管理员入库放行与 bot 命令/内联审批不可用。</p></blockquote>
+<h3 id="4-1-应用内代理">4.1 应用内代理</h3>
+<p>设置页 Telegram 区块可填写代理 URL（<code>socks4://</code>、<code>socks5://</code>、<code>socks5h://</code>、<code>http://</code>、<code>https://</code>，可带账号密码）， 保存后热重启 bot-api。实现方式为 <code>proxychains4</code> 包裹 bot-api，仅 <strong>Telegram 出站</strong> 走代理； 应用↔<code>127.0.0.1</code> 本地通信直连。运行镜像需有 <code>proxychains4</code>，否则保存会被拒绝。 该方案依赖 LD_PRELOAD，属实验性；真实连接/性能需实机确认，更稳的是网络层 VPN 或就近部署。</p>
+<h2 id="5-数据库">5. 数据库</h2>
+<h3 id="仅-sqlite-零配置">仅 SQLite（零配置）</h3>
+<p>数据库固定为 SQLite，数据在 <code>/data/db/vaultpup.db</code>，WAL 模式；无需额外配置，不提供切库开关或外部数据库连接串。 Docker 部署下无需额外数据库服务。</p>
+<blockquote><p><strong>仅 SQLite</strong>：不再支持也不测试其它数据库。</p></blockquote>
+<h2 id="6-访问控制-白名单">6. 访问控制（白名单）</h2>
+<p>在独立页面 <strong>`/access`（访问控制）</strong> 配置，无需改环境变量：</p>
+<ul>
+<li><strong>访问模式</strong>：<code>personal</code>（仅管理员）/ <code>allowlist</code>（白名单）/ <code>open</code>（全部允许，谨慎）。</li>
+<li><strong>待审批</strong>：未知用户/频道/群组首次触发时进入列表，可「允许 / 拒绝」。</li>
+<li><strong>规则</strong>：按 <code>user/chat/channel/group</code> + <code>ingest/sync</code> 维度管理，可搜索/筛选/批量删除；管理员 ID 支持逗号分隔多个。</li>
+<li><strong>管理命令</strong>（bot，管理员可用）：<code>/allow @user</code>、<code>/allow &lt;chat_id&gt;</code>、<code>/deny ...</code>、</li>
+</ul>
+<p><code>/pending</code>、<code>/rules</code>、<code>/mode personal|allowlist|open</code>。</p>
+<ul>
+<li><strong>审计日志</strong>：记录所有放行/拒绝/设置变更。</li>
+</ul>
+<p>详见 <code>docs/11-settings-and-access.md</code>。</p>
+<h2 id="7-配置校验与查看">7. 配置校验与查看</h2>
+<pre><code class="language-bash">docker compose exec vaultpup vaultpup config check    # 离线校验
+docker compose exec vaultpup vaultpup config show     # 脱敏后的生效配置</code></pre>
+<h2 id="8-持久化">8. 持久化</h2>
+<ul>
+<li>唯一必需挂载：<code>./data:/data</code>。</li>
+<li>升级/重建容器后，设置、白名单、会话、媒体保持不变。</li>
+<li>备份必须包含 <code>encryption.key</code>；缺失将无法解密机密与会话。</li>
+</ul>
+    </main>
+  </body>
+</html>

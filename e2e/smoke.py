@@ -371,7 +371,7 @@ def _run_browser(base: str, artifacts: Path, timeout: float) -> None:
 
             sender_input = page.get_by_placeholder("姓名包含…")
             sender_input.fill("Alice")
-            expect(page.get_by_text("没有找到匹配的消息。", exact=True)).to_be_visible()
+            expect(page.get_by_text("没有找到匹配的内容。", exact=True)).to_be_visible()
             sender_input.fill("")
             media_select.select_option("")
             expect(alpha).to_have_count(1)

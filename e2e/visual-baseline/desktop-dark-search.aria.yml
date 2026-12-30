@@ -31,7 +31,7 @@
 - main:
   - heading "Full-text search" [level=1]
   - button "Bulk"
-  - searchbox "Search messages…": baseline
+  - searchbox "Search messages and local chats…": baseline
   - combobox "Content type":
     - option "All types" [selected]
     - option "Text"
@@ -49,6 +49,11 @@
     - option "Personal Log (2)"
   - button "Advanced filters"
   - button "Save search"
+  - radiogroup "Search scope":
+    - radio "All" [checked]
+    - radio "Messages"
+    - radio "Local chats"
+    - text: Search both message flow and local chats
   - button "Open details":
     - paragraph:
       - text: Searchable

@@ -9,7 +9,7 @@ FRONTEND := frontend
 
 .PHONY: help install install-backend install-frontend \
 	build frontend-build compile test check verify lint fmt type \
-	visual visual-update hero docs-screenshots \
+	visual visual-update hero docs-screenshots docs-html \
 	docker-build image up down logs ps shell db-upgrade db-check backup \
 	clean clean-local
 
@@ -24,6 +24,7 @@ help:
 	@echo "  make visual         # 像素 + ARIA/键盘回归（需 Playwright）"
 	@echo "  make visual-update  # 有意更新视觉基线"
 	@echo "  make docs-screenshots # 重新生成 README/docs/screenshots 预览图"
+	@echo "  make docs-html      # 生成离线可读文档页 (frontend/public/docs)"
 	@echo "  make hero           # 重新生成 README 静态/动态横幅"
 	@echo "  make docker-build   # 构建 Docker 镜像 (docker compose build)"
 	@echo "  make up down logs ps shell"
@@ -80,6 +81,9 @@ visual-update:
 
 docs-screenshots:
 	$(PYTHON) scripts/render-docs-screenshots.py
+
+docs-html:
+	python3 scripts/render-docs-html.py
 
 hero:
 	$(PYTHON) scripts/render-hero.py
